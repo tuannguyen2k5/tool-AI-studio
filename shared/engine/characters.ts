@@ -1,0 +1,1308 @@
+import type {
+  AnimationId,
+  ArtStyle,
+  CharacterDef,
+  EmotionId,
+  HairStyleId,
+  HeadwearId,
+  OutfitId,
+} from '../types.js';
+import {
+  ART_STYLE_CONFIGS,
+  type CanvasCtx2D,
+  drawRoundedRectPath,
+  drawStyledCircle,
+  drawStyledEllipse,
+  drawStyledRect,
+  getFontString,
+} from './styleUtils.js';
+
+export const CHARACTER_PRESETS: CharacterDef[] = [
+  {
+    id: 'nong_dan',
+    name: 'Bác nông dân',
+    role: 'Người dân lao động',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#f3c6a5',
+    hairStyle: 'short',
+    hairColor: '#2a1f1d',
+    outfit: 'ao_ba_ba',
+    outfitColor: '#8d6b4f',
+    outfitAccentColor: '#5c4330',
+    headwear: 'non_la',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.0,
+    voicePitch: -4,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'ba_ban_rau',
+    name: 'Bà bán rau',
+    role: 'Tiểu thương chợ quê',
+    niche: 'history',
+    gender: 'female',
+    skinColor: '#f5ccb0',
+    hairStyle: 'bun_old',
+    hairColor: '#9aa0a6',
+    outfit: 'ao_ba_ba',
+    outfitColor: '#6d5e87',
+    outfitAccentColor: '#4e4263',
+    headwear: 'none',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 0.98,
+    voicePitch: -2,
+    scaleDefault: 0.96,
+  },
+  {
+    id: 'hoang_de',
+    name: 'Vua / Hoàng đế',
+    role: 'Quân vương triều đình',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#f3c6a5',
+    hairStyle: 'bun_old',
+    hairColor: '#1f1a18',
+    outfit: 'long_bao',
+    outfitColor: '#eab308',
+    outfitAccentColor: '#b91c1c',
+    headwear: 'mu_vua',
+    glasses: false,
+    beard: 'full',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 0.92,
+    voicePitch: -10,
+    scaleDefault: 1.05,
+  },
+  {
+    id: 'quan_dai_than',
+    name: 'Quan đại thần',
+    role: 'Triều thần / Sử quan',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#f1c2a0',
+    hairStyle: 'short',
+    hairColor: '#2c2623',
+    outfit: 'ao_quan',
+    outfitColor: '#1d4ed8',
+    outfitAccentColor: '#f59e0b',
+    headwear: 'mu_quan',
+    glasses: false,
+    beard: 'goatee',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 0.96,
+    voicePitch: -6,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'linh_co',
+    name: 'Lính canh cổ',
+    role: 'Binh lính triều đình',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#e7b590',
+    hairStyle: 'short',
+    hairColor: '#1e1b18',
+    outfit: 'ao_giap',
+    outfitColor: '#991b1b',
+    outfitAccentColor: '#94a3b8',
+    headwear: 'mu_linh',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.05,
+    voicePitch: -8,
+    scaleDefault: 1.04,
+  },
+  {
+    id: 'thay_do',
+    name: 'Thầy đồ / Sử gia',
+    role: 'Học giả tri thức',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#f4cbb0',
+    hairStyle: 'bun_old',
+    hairColor: '#d1d5db',
+    outfit: 'ao_dai_the',
+    outfitColor: '#1e293b',
+    outfitAccentColor: '#e2e8f0',
+    headwear: 'khan_xep',
+    glasses: true,
+    beard: 'full',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 0.95,
+    voicePitch: -4,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'thuong_nhan',
+    name: 'Thương nhân cổ',
+    role: 'Lái buôn sành sỏi',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#efc09b',
+    hairStyle: 'side_part',
+    hairColor: '#2b211c',
+    outfit: 'ao_dai_the',
+    outfitColor: '#0f766e',
+    outfitAccentColor: '#f59e0b',
+    headwear: 'khan_xep',
+    glasses: false,
+    beard: 'mustache',
+    cheekBlush: true,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.04,
+    voicePitch: 2,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'mc_dan_chuyen',
+    name: 'MC Dẫn chuyện',
+    role: 'Host chính của kênh',
+    niche: 'science',
+    gender: 'male',
+    skinColor: '#f5cbb0',
+    hairStyle: 'side_part',
+    hairColor: '#27201c',
+    outfit: 'vest',
+    outfitColor: '#2563eb',
+    outfitAccentColor: '#f59e0b',
+    headwear: 'none',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.05,
+    voicePitch: 0,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'nha_khoa_hoc',
+    name: 'Nhà khoa học',
+    role: 'Giáo sư nghiên cứu',
+    niche: 'science',
+    gender: 'male',
+    skinColor: '#f4ccb4',
+    hairStyle: 'spiky',
+    hairColor: '#e5e7eb',
+    outfit: 'blouse',
+    outfitColor: '#f8fafc',
+    outfitAccentColor: '#0ea5e9',
+    headwear: 'none',
+    glasses: true,
+    beard: 'mustache',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.0,
+    voicePitch: 2,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'phi_hanh_gia',
+    name: 'Phi hành gia',
+    role: 'Nhà thám hiểm vũ trụ',
+    niche: 'science',
+    gender: 'female',
+    skinColor: '#f5ccb0',
+    hairStyle: 'ponytail',
+    hairColor: '#451a03',
+    outfit: 'blouse',
+    outfitColor: '#e2e8f0',
+    outfitAccentColor: '#f97316',
+    headwear: 'mu_phi_hanh_gia',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 1.04,
+    voicePitch: 2,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'bac_si',
+    name: 'Bác sĩ / Chuyên gia y tế',
+    role: 'Chuyên gia sức khỏe',
+    niche: 'science',
+    gender: 'female',
+    skinColor: '#f6d0b8',
+    hairStyle: 'bob',
+    hairColor: '#1f2937',
+    outfit: 'blouse',
+    outfitColor: '#ffffff',
+    outfitAccentColor: '#10b981',
+    headwear: 'none',
+    glasses: true,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 1.0,
+    voicePitch: 0,
+    scaleDefault: 0.98,
+  },
+  {
+    id: 'ceo_tai_chinh',
+    name: 'Chuyên gia Tài chính / CEO',
+    role: 'Cố vấn kinh doanh',
+    niche: 'finance',
+    gender: 'male',
+    skinColor: '#f2c6a6',
+    hairStyle: 'side_part',
+    hairColor: '#1e1b18',
+    outfit: 'vest',
+    outfitColor: '#0f172a',
+    outfitAccentColor: '#10b981',
+    headwear: 'none',
+    glasses: true,
+    beard: 'none',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.06,
+    voicePitch: -2,
+    scaleDefault: 1.02,
+  },
+  {
+    id: 'khach_hang',
+    name: 'Khách hàng / Người trẻ',
+    role: 'Nhân vật trải nghiệm',
+    niche: 'finance',
+    gender: 'female',
+    skinColor: '#f6d1b8',
+    hairStyle: 'long',
+    hairColor: '#3f2718',
+    outfit: 'casual',
+    outfitColor: '#f43f5e',
+    outfitAccentColor: '#fef08a',
+    headwear: 'none',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 1.05,
+    voicePitch: 4,
+    scaleDefault: 0.96,
+  },
+  {
+    id: 'nha_tam_ly',
+    name: 'Nhà tâm lý học',
+    role: 'Chuyên gia đồng hành',
+    niche: 'psychology',
+    gender: 'female',
+    skinColor: '#f5ccb0',
+    hairStyle: 'bun_old',
+    hairColor: '#3b2416',
+    outfit: 'vest',
+    outfitColor: '#7c3aed',
+    outfitAccentColor: '#e9d5ff',
+    headwear: 'none',
+    glasses: true,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 0.96,
+    voicePitch: -2,
+    scaleDefault: 0.98,
+  },
+  {
+    id: 'nhan_vien_vp',
+    name: 'Nhân viên văn phòng',
+    role: 'Nhân vật đời thường',
+    niche: 'psychology',
+    gender: 'male',
+    skinColor: '#f2c7a8',
+    hairStyle: 'short',
+    hairColor: '#262626',
+    outfit: 'casual',
+    outfitColor: '#38bdf8',
+    outfitAccentColor: '#1e3a8a',
+    headwear: 'none',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.02,
+    voicePitch: 2,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'tham_tu',
+    name: 'Thám tử bí ẩn',
+    role: 'Người điều tra câu chuyện',
+    niche: 'story',
+    gender: 'male',
+    skinColor: '#ecc0a1',
+    hairStyle: 'short',
+    hairColor: '#292524',
+    outfit: 'vest',
+    outfitColor: '#78350f',
+    outfitAccentColor: '#d97706',
+    headwear: 'mu_tham_tu',
+    glasses: false,
+    beard: 'mustache',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 0.95,
+    voicePitch: -8,
+    scaleDefault: 1.02,
+  },
+  {
+    id: 'co_dai_hy_lap',
+    name: 'Triết gia cổ đại',
+    role: 'Nhân vật ngụ ngôn / Hy Lạp',
+    niche: 'story',
+    gender: 'male',
+    skinColor: '#f0c4a3',
+    hairStyle: 'spiky',
+    hairColor: '#cbd5e1',
+    outfit: 'toga',
+    outfitColor: '#f8fafc',
+    outfitAccentColor: '#d97706',
+    headwear: 'vong_nguyet_que',
+    glasses: false,
+    beard: 'full',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 0.94,
+    voicePitch: -6,
+    scaleDefault: 1.02,
+  },
+  {
+    id: 'lap_trinh_vien',
+    name: 'Kỹ sư / Dev Tech',
+    role: 'Chuyên gia công nghệ',
+    niche: 'tech',
+    gender: 'male',
+    skinColor: '#f3c9ac',
+    hairStyle: 'spiky',
+    hairColor: '#18181b',
+    outfit: 'hoodie',
+    outfitColor: '#1e293b',
+    outfitAccentColor: '#22d3ee',
+    headwear: 'tai_nghe',
+    glasses: true,
+    beard: 'none',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.06,
+    voicePitch: 2,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'robot_ai',
+    name: 'Trợ lý Robot AI',
+    role: 'Linh vật công nghệ',
+    niche: 'tech',
+    gender: 'robot',
+    skinColor: '#cbd5e1',
+    hairStyle: 'bald',
+    hairColor: '#38bdf8',
+    outfit: 'robot_body',
+    outfitColor: '#475569',
+    outfitAccentColor: '#38bdf8',
+    headwear: 'none',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: false,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 1.08,
+    voicePitch: 8,
+    scaleDefault: 0.95,
+  },
+  {
+    id: 'hoc_sinh',
+    name: 'Học sinh ham học',
+    role: 'Nhân vật đặt câu hỏi',
+    niche: 'science',
+    gender: 'female',
+    skinColor: '#f6d2ba',
+    hairStyle: 'bob',
+    hairColor: '#1e1b18',
+    outfit: 'casual',
+    outfitColor: '#f8fafc',
+    outfitAccentColor: '#ef4444',
+    headwear: 'none',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 1.06,
+    voicePitch: 6,
+    scaleDefault: 0.9,
+  },
+];
+
+export interface DrawCharacterOptions {
+  px: number;
+  py: number; // Foot anchor
+  unit: number; // Base reference size (~height * 0.45)
+  scale?: number;
+  flipX?: boolean;
+  emotion?: EmotionId;
+  animation?: AnimationId;
+  timeSec?: number;
+  mouthOpen?: number; // 0..1 driven by TTS lip-sync
+  mouthShape?: number; // 0..5 viseme index
+  artStyle?: ArtStyle;
+  isSelected?: boolean;
+}
+
+export function getCharacterPreset(id: string): CharacterDef {
+  return CHARACTER_PRESETS.find((c) => c.id === id) ?? CHARACTER_PRESETS[0];
+}
+
+export function drawCharacter(
+  ctx: CanvasCtx2D,
+  char: CharacterDef,
+  opts: DrawCharacterOptions
+): { bounds: { x: number; y: number; w: number; h: number } } {
+  const artStyle = opts.artStyle ?? 'handdrawn';
+  const cfg = ART_STYLE_CONFIGS[artStyle];
+  const scale = opts.scale ?? char.scaleDefault ?? 1;
+  const u = opts.unit * scale;
+  const t = opts.timeSec ?? 0;
+  const anim = opts.animation ?? 'idle';
+  const emotion = opts.emotion ?? 'neutral';
+
+  // Animation kinematics
+  let bobY = Math.sin(t * 2.5) * u * 0.012;
+  let leanAngle = 0;
+  let leftLegAngle = 0;
+  let rightLegAngle = 0;
+  let leftArmAngle = 0.25;
+  let rightArmAngle = -0.25;
+
+  if (anim === 'walk' || anim === 'run') {
+    const speed = anim === 'run' ? 11 : 6.5;
+    bobY = Math.abs(Math.sin(t * speed)) * -u * 0.045;
+    leftLegAngle = Math.sin(t * speed) * 0.48;
+    rightLegAngle = -Math.sin(t * speed) * 0.48;
+    leftArmAngle = -Math.sin(t * speed) * 0.45 + 0.15;
+    rightArmAngle = Math.sin(t * speed) * 0.45 - 0.15;
+    leanAngle = anim === 'run' ? 0.08 : 0.02;
+  } else if (anim === 'talk') {
+    bobY = Math.sin(t * 5) * u * 0.015;
+    rightArmAngle = -0.55 + Math.sin(t * 7) * 0.25;
+    leftArmAngle = 0.35 + Math.cos(t * 5.5) * 0.12;
+  } else if (anim === 'wave') {
+    rightArmAngle = -2.2 + Math.sin(t * 9) * 0.45;
+    leftArmAngle = 0.25;
+  } else if (anim === 'point') {
+    rightArmAngle = -1.45 + Math.sin(t * 4) * 0.06;
+    leanAngle = 0.04;
+  } else if (anim === 'think') {
+    rightArmAngle = -1.85;
+    leanAngle = -0.04;
+  } else if (anim === 'shock') {
+    bobY = -Math.abs(Math.sin(t * 8)) * u * 0.03;
+    leftArmAngle = 2.1;
+    rightArmAngle = -2.1;
+  } else if (anim === 'celebrate') {
+    bobY = -Math.abs(Math.sin(t * 7)) * u * 0.07;
+    leftArmAngle = 2.45 + Math.sin(t * 9) * 0.2;
+    rightArmAngle = -2.45 - Math.sin(t * 9) * 0.2;
+  } else if (anim === 'bow') {
+    leanAngle = 0.28 + Math.sin(t * 2.5) * 0.04;
+    leftArmAngle = 0.5;
+    rightArmAngle = -0.5;
+  }
+
+  ctx.save();
+  ctx.translate(opts.px, opts.py);
+
+  // Ground shadow
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, u * 0.24, u * 0.055, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  if (opts.flipX) {
+    ctx.scale(-1, 1);
+  }
+
+  ctx.translate(0, bobY);
+  ctx.rotate(leanAngle);
+
+  const strokeColor = cfg.strokeColor;
+  const lw = Math.max(1.5, u * 0.015) * cfg.strokeWidthFactor;
+
+  // Dimensions relative to u (character total height ~ 1.05 * u)
+  const legLen = u * 0.22;
+  const hipY = -legLen;
+  const torsoH = u * 0.34;
+  const torsoW = u * 0.28;
+  const shoulderY = hipY - torsoH;
+  const headR = u * 0.195;
+  const headCY = shoulderY - headR * 0.92;
+
+  // 1. Back hair (for long hair)
+  drawBackHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
+
+  // 2. Legs & Shoes (thin cartoon legs like reference screenshot)
+  const drawLeg = (hipX: number, angle: number) => {
+    ctx.save();
+    ctx.translate(hipX, hipY);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, legLen * 0.88);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(3, u * 0.022);
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Shoe
+    drawStyledEllipse(
+      ctx,
+      u * 0.025,
+      legLen * 0.92,
+      u * 0.055,
+      u * 0.028,
+      '#2c221e',
+      artStyle,
+      2
+    );
+    ctx.restore();
+  };
+  drawLeg(-u * 0.075, leftLegAngle);
+  drawLeg(u * 0.075, rightLegAngle);
+
+  // 3. Back Arm
+  drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true);
+
+  // 4. Torso / Outfit
+  drawOutfit(ctx, char, torsoW, torsoH, shoulderY, hipY, u, artStyle);
+
+  // 5. Front Arm
+  drawArm(ctx, torsoW * 0.45, shoulderY + u * 0.05, rightArmAngle, u, char, artStyle, false);
+
+  // 6. Head & Face
+  drawHeadAndFace(
+    ctx,
+    char,
+    headCY,
+    headR,
+    u,
+    t,
+    emotion,
+    opts.mouthOpen ?? 0,
+    opts.mouthShape ?? 0,
+    artStyle,
+    lw
+  );
+
+  // 7. Front Hair & Headwear
+  drawFrontHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
+  drawHeadwear(ctx, char.headwear, char.outfitAccentColor, headCY, headR, u, artStyle);
+
+  // 8. Emotion FX badges (?, !, sweat, sparkle)
+  drawEmotionFx(ctx, emotion, headCY, headR, u, t, artStyle);
+
+  ctx.restore();
+
+  // Bounding box in pixel space for interactive selection
+  const bw = u * 0.56;
+  const bh = u * 1.18;
+  const bx = opts.px - bw / 2;
+  const by = opts.py - bh;
+
+  if (opts.isSelected) {
+    ctx.save();
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 5]);
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.setLineDash([]);
+    // Corner handles
+    const hs = 8;
+    ctx.fillStyle = '#f59e0b';
+    for (const [cx, cy] of [
+      [bx, by],
+      [bx + bw, by],
+      [bx, by + bh],
+      [bx + bw, by + bh],
+    ]) {
+      ctx.fillRect(cx - hs / 2, cy - hs / 2, hs, hs);
+    }
+    ctx.restore();
+  }
+
+  return { bounds: { x: bx, y: by, w: bw, h: bh } };
+}
+
+function drawArm(
+  ctx: CanvasCtx2D,
+  sx: number,
+  sy: number,
+  angle: number,
+  u: number,
+  char: CharacterDef,
+  artStyle: ArtStyle,
+  isLeft: boolean
+) {
+  const cfg = ART_STYLE_CONFIGS[artStyle];
+  const armLen = u * 0.23;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(angle);
+
+  // Sleeve / arm line
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(isLeft ? -armLen * 0.25 : armLen * 0.25, armLen);
+  ctx.strokeStyle = cfg.strokeColor;
+  ctx.lineWidth = Math.max(3, u * 0.024);
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Sleeve cuff (rotated slightly along arm direction so shoulder joint is seamless)
+  ctx.save();
+  ctx.translate(isLeft ? -armLen * 0.1 : armLen * 0.1, armLen * 0.42);
+  ctx.rotate(isLeft ? 0.22 : -0.22);
+  drawStyledEllipse(ctx, 0, 0, u * 0.044, u * 0.13, char.outfitColor, artStyle, 2.5);
+  ctx.restore();
+
+  // Hand
+  drawStyledCircle(
+    ctx,
+    isLeft ? -armLen * 0.25 : armLen * 0.25,
+    armLen,
+    u * 0.04,
+    char.skinColor,
+    artStyle,
+    2.5
+  );
+  ctx.restore();
+}
+
+function drawOutfit(
+  ctx: CanvasCtx2D,
+  char: CharacterDef,
+  torsoW: number,
+  torsoH: number,
+  shoulderY: number,
+  hipY: number,
+  u: number,
+  artStyle: ArtStyle
+) {
+  const x = -torsoW / 2;
+  const outfit: OutfitId = char.outfit;
+
+  if (outfit === 'robot_body') {
+    drawStyledRect(ctx, x, shoulderY, torsoW, torsoH, char.outfitColor, artStyle, 3, u * 0.05);
+    // Glowing core screen
+    drawStyledRect(
+      ctx,
+      -torsoW * 0.3,
+      shoulderY + torsoH * 0.22,
+      torsoW * 0.6,
+      torsoH * 0.42,
+      '#0f172a',
+      artStyle,
+      2,
+      u * 0.03
+    );
+    drawStyledCircle(ctx, 0, shoulderY + torsoH * 0.43, u * 0.04, char.outfitAccentColor, artStyle, 1.5);
+    return;
+  }
+
+  // Main tunic/shirt body (trapezoid rounded)
+  const cfg = ART_STYLE_CONFIGS[artStyle];
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + torsoW * 0.12, shoulderY);
+  ctx.lineTo(-x - torsoW * 0.12, shoulderY);
+  ctx.lineTo(-x + torsoW * 0.08, hipY);
+  ctx.lineTo(x - torsoW * 0.08, hipY);
+  ctx.closePath();
+  ctx.fillStyle = char.outfitColor;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.5, u * 0.015) * cfg.strokeWidthFactor;
+  ctx.strokeStyle = cfg.strokeColor;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  if (outfit === 'ao_ba_ba') {
+    // Center button placket & pocket
+    ctx.beginPath();
+    ctx.moveTo(0, shoulderY + u * 0.03);
+    ctx.lineTo(0, hipY - u * 0.03);
+    ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      drawStyledCircle(
+        ctx,
+        u * 0.02,
+        shoulderY + torsoH * (0.26 + i * 0.2),
+        u * 0.012,
+        char.outfitAccentColor,
+        artStyle,
+        1
+      );
+    }
+    drawStyledRect(
+      ctx,
+      torsoW * 0.1,
+      shoulderY + torsoH * 0.5,
+      torsoW * 0.26,
+      torsoH * 0.26,
+      char.outfitAccentColor,
+      artStyle,
+      1.8,
+      3
+    );
+  } else if (outfit === 'long_bao' || outfit === 'ao_quan') {
+    // Diagonal royal/mandarin collar + jade belt + chest emblem
+    ctx.beginPath();
+    ctx.moveTo(-torsoW * 0.18, shoulderY);
+    ctx.lineTo(0, shoulderY + torsoH * 0.32);
+    ctx.lineTo(torsoW * 0.18, shoulderY);
+    ctx.strokeStyle = char.outfitAccentColor;
+    ctx.lineWidth = Math.max(2, u * 0.02);
+    ctx.stroke();
+
+    // Belt
+    drawStyledRect(
+      ctx,
+      x,
+      hipY - torsoH * 0.35,
+      torsoW,
+      torsoH * 0.14,
+      char.outfitAccentColor,
+      artStyle,
+      2,
+      3
+    );
+    // Chest square (bổ tử)
+    drawStyledRect(
+      ctx,
+      -torsoW * 0.2,
+      shoulderY + torsoH * 0.28,
+      torsoW * 0.4,
+      torsoH * 0.26,
+      char.outfitAccentColor,
+      artStyle,
+      1.8,
+      4
+    );
+  } else if (outfit === 'ao_giap') {
+    // Armor plates
+    for (let r = 0; r < 3; r++) {
+      drawStyledRect(
+        ctx,
+        -torsoW * 0.38,
+        shoulderY + torsoH * (0.12 + r * 0.22),
+        torsoW * 0.76,
+        torsoH * 0.18,
+        char.outfitAccentColor,
+        artStyle,
+        2,
+        4
+      );
+    }
+  } else if (outfit === 'vest' || outfit === 'blouse') {
+    // White inner shirt V + Tie or Stethoscope
+    ctx.beginPath();
+    ctx.moveTo(-torsoW * 0.18, shoulderY);
+    ctx.lineTo(0, shoulderY + torsoH * 0.48);
+    ctx.lineTo(torsoW * 0.18, shoulderY);
+    ctx.closePath();
+    ctx.fillStyle = outfit === 'blouse' ? '#38bdf8' : '#f8fafc';
+    ctx.fill();
+    ctx.stroke();
+
+    if (outfit === 'vest') {
+      // Tie
+      ctx.beginPath();
+      ctx.moveTo(-u * 0.015, shoulderY + u * 0.02);
+      ctx.lineTo(u * 0.015, shoulderY + u * 0.02);
+      ctx.lineTo(u * 0.025, shoulderY + torsoH * 0.44);
+      ctx.lineTo(0, shoulderY + torsoH * 0.52);
+      ctx.lineTo(-u * 0.025, shoulderY + torsoH * 0.44);
+      ctx.closePath();
+      ctx.fillStyle = char.outfitAccentColor;
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (outfit === 'toga') {
+    // Diagonal sash
+    ctx.beginPath();
+    ctx.moveTo(-torsoW * 0.35, shoulderY);
+    ctx.lineTo(torsoW * 0.45, hipY);
+    ctx.lineTo(torsoW * 0.18, hipY);
+    ctx.lineTo(-torsoW * 0.45, shoulderY + torsoH * 0.2);
+    ctx.closePath();
+    ctx.fillStyle = char.outfitAccentColor;
+    ctx.fill();
+    ctx.stroke();
+  } else if (outfit === 'hoodie') {
+    drawRoundedRectPath(ctx, -torsoW * 0.25, shoulderY + torsoH * 0.58, torsoW * 0.5, torsoH * 0.28, 6);
+    ctx.fillStyle = char.outfitAccentColor;
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawHeadAndFace(
+  ctx: CanvasCtx2D,
+  char: CharacterDef,
+  headCY: number,
+  headR: number,
+  u: number,
+  t: number,
+  emotion: EmotionId,
+  mouthOpen: number,
+  mouthShape: number,
+  artStyle: ArtStyle,
+  lw: number
+) {
+  const cfg = ART_STYLE_CONFIGS[artStyle];
+
+  // Ears
+  if (char.gender !== 'robot') {
+    drawStyledCircle(ctx, -headR * 0.96, headCY + headR * 0.08, headR * 0.18, char.skinColor, artStyle, 2.5);
+    drawStyledCircle(ctx, headR * 0.96, headCY + headR * 0.08, headR * 0.18, char.skinColor, artStyle, 2.5);
+  } else {
+    // Robot antennas/ears
+    drawStyledRect(ctx, -headR * 1.1, headCY - headR * 0.12, headR * 0.18, headR * 0.3, char.outfitAccentColor, artStyle, 2, 4);
+    drawStyledRect(ctx, headR * 0.92, headCY - headR * 0.12, headR * 0.18, headR * 0.3, char.outfitAccentColor, artStyle, 2, 4);
+  }
+
+  // Head circle / rounded square for robot
+  if (char.gender === 'robot') {
+    drawStyledRect(
+      ctx,
+      -headR * 0.98,
+      headCY - headR * 0.9,
+      headR * 1.96,
+      headR * 1.75,
+      char.skinColor,
+      artStyle,
+      3,
+      headR * 0.35
+    );
+    // Visor
+    drawStyledRect(
+      ctx,
+      -headR * 0.78,
+      headCY - headR * 0.42,
+      headR * 1.56,
+      headR * 0.65,
+      '#0f172a',
+      artStyle,
+      2,
+      headR * 0.22
+    );
+  } else {
+    drawStyledCircle(ctx, 0, headCY, headR, char.skinColor, artStyle, 3);
+  }
+
+  // Cheek blush
+  if (char.cheekBlush && char.gender !== 'robot') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(-headR * 0.5, headCY + headR * 0.22, headR * 0.16, headR * 0.09, 0, 0, Math.PI * 2);
+    ctx.ellipse(headR * 0.5, headCY + headR * 0.22, headR * 0.16, headR * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Natural blinking every ~3.4s
+  const blinkPhase = (t + (char.name.length * 0.7)) % 3.4;
+  const isBlinking = blinkPhase > 3.22;
+
+  const eyeY = headCY - headR * 0.08;
+  const eyeX = headR * 0.35;
+  const eyeR = headR * (emotion === 'surprised' ? 0.14 : 0.11);
+
+  for (const dir of [-1, 1]) {
+    const ex = dir * eyeX;
+    if (char.gender === 'robot') {
+      ctx.save();
+      ctx.fillStyle = emotion === 'angry' ? '#ef4444' : '#38bdf8';
+      if (isBlinking) {
+        ctx.fillRect(ex - eyeR, eyeY, eyeR * 2, 3);
+      } else {
+        ctx.beginPath();
+        ctx.arc(ex, eyeY, eyeR * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      continue;
+    }
+
+    if (isBlinking || emotion === 'happy') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.strokeStyle = cfg.strokeColor;
+      ctx.lineWidth = lw;
+      ctx.lineCap = 'round';
+      if (emotion === 'happy' && !isBlinking) {
+        ctx.arc(ex, eyeY + eyeR * 0.2, eyeR * 1.1, Math.PI * 1.15, Math.PI * 1.85);
+      } else {
+        ctx.moveTo(ex - eyeR, eyeY);
+        ctx.lineTo(ex + eyeR, eyeY);
+      }
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // White sclera + dark pupil + tiny shine
+      drawStyledCircle(ctx, ex, eyeY, eyeR * 1.2, '#ffffff', artStyle, 1.5);
+      drawStyledCircle(ctx, ex + headR * 0.02, eyeY, eyeR * 0.65, '#1e1b18', artStyle, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex - eyeR * 0.15, eyeY - eyeR * 0.2, eyeR * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Eyebrows based on emotion
+    ctx.save();
+    ctx.strokeStyle = cfg.strokeColor;
+    ctx.lineWidth = lw * 0.9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const browY = eyeY - headR * 0.22;
+    if (emotion === 'angry') {
+      ctx.moveTo(ex - eyeR, browY - dir * headR * 0.06);
+      ctx.lineTo(ex + eyeR, browY + dir * headR * 0.09);
+    } else if (emotion === 'sad' || emotion === 'worried') {
+      ctx.moveTo(ex - eyeR, browY + dir * headR * 0.08);
+      ctx.lineTo(ex + eyeR, browY - dir * headR * 0.05);
+    } else if (emotion === 'surprised' || emotion === 'thinking') {
+      ctx.moveTo(ex - eyeR, browY - headR * 0.05);
+      ctx.quadraticCurveTo(ex, browY - headR * 0.14, ex + eyeR, browY - headR * 0.05);
+    } else {
+      ctx.moveTo(ex - eyeR * 0.9, browY);
+      ctx.lineTo(ex + eyeR * 0.9, browY);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Glasses
+  if (char.glasses) {
+    ctx.save();
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = Math.max(2, u * 0.012);
+    ctx.beginPath();
+    ctx.arc(-eyeX, eyeY, headR * 0.23, 0, Math.PI * 2);
+    ctx.moveTo(-eyeX + headR * 0.23, eyeY);
+    ctx.lineTo(eyeX - headR * 0.23, eyeY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(eyeX, eyeY, headR * 0.23, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Nose
+  if (char.gender !== 'robot') {
+    ctx.save();
+    ctx.strokeStyle = cfg.strokeColor;
+    ctx.lineWidth = lw * 0.75;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, headCY + headR * 0.05);
+    ctx.lineTo(headR * 0.06, headCY + headR * 0.16);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Beard / Mustache
+  if (char.beard !== 'none' && char.gender !== 'robot') {
+    ctx.save();
+    ctx.fillStyle = char.hairColor;
+    ctx.strokeStyle = cfg.strokeColor;
+    ctx.lineWidth = lw * 0.8;
+    if (char.beard === 'mustache' || char.beard === 'full') {
+      ctx.beginPath();
+      ctx.ellipse(-headR * 0.14, headCY + headR * 0.32, headR * 0.16, headR * 0.06, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(headR * 0.14, headCY + headR * 0.32, headR * 0.16, headR * 0.06, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (char.beard === 'goatee') {
+      ctx.beginPath();
+      ctx.moveTo(-headR * 0.15, headCY + headR * 0.68);
+      ctx.lineTo(headR * 0.15, headCY + headR * 0.68);
+      ctx.lineTo(0, headCY + headR * 1.15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (char.beard === 'full') {
+      ctx.beginPath();
+      ctx.arc(0, headCY + headR * 0.42, headR * 0.68, 0.15, Math.PI - 0.15);
+      ctx.lineTo(0, headCY + headR * 1.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Mouth (6-viseme lip-sync + emotion fallback)
+  const mouthY = headCY + headR * 0.45;
+  ctx.save();
+  ctx.strokeStyle = cfg.strokeColor;
+  ctx.lineWidth = lw * 0.85;
+  ctx.lineCap = 'round';
+  if (mouthOpen > 0.08) {
+    // Dynamic talking viseme
+    const mw = headR * (mouthShape % 2 === 0 ? 0.22 : 0.15);
+    const mh = headR * (0.08 + mouthOpen * 0.17);
+    ctx.beginPath();
+    ctx.ellipse(0, mouthY, mw, mh, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fill();
+    ctx.stroke();
+    // Tiny tongue
+    if (mouthOpen > 0.35) {
+      ctx.beginPath();
+      ctx.ellipse(0, mouthY + mh * 0.45, mw * 0.55, mh * 0.35, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#fb7185';
+      ctx.fill();
+    }
+  } else {
+    ctx.beginPath();
+    if (emotion === 'happy' || emotion === 'smug') {
+      ctx.arc(0, mouthY - headR * 0.06, headR * 0.22, 0.15 * Math.PI, 0.85 * Math.PI);
+    } else if (emotion === 'surprised') {
+      ctx.ellipse(0, mouthY, headR * 0.11, headR * 0.15, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fill();
+    } else if (emotion === 'sad' || emotion === 'worried' || emotion === 'angry') {
+      ctx.arc(0, mouthY + headR * 0.18, headR * 0.2, 1.15 * Math.PI, 1.85 * Math.PI);
+    } else {
+      ctx.moveTo(-headR * 0.16, mouthY);
+      ctx.quadraticCurveTo(0, mouthY + headR * 0.05, headR * 0.16, mouthY);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBackHair(
+  ctx: CanvasCtx2D,
+  style: HairStyleId,
+  color: string,
+  headCY: number,
+  headR: number,
+  artStyle: ArtStyle
+) {
+  if (style === 'long') {
+    drawStyledRect(
+      ctx,
+      -headR * 1.05,
+      headCY - headR * 0.2,
+      headR * 2.1,
+      headR * 1.9,
+      color,
+      artStyle,
+      3,
+      headR * 0.6
+    );
+  } else if (style === 'bob') {
+    drawStyledCircle(ctx, 0, headCY + headR * 0.15, headR * 1.12, color, artStyle, 3);
+  } else if (style === 'bun_old') {
+    drawStyledCircle(ctx, 0, headCY - headR * 1.08, headR * 0.42, color, artStyle, 3);
+  } else if (style === 'ponytail') {
+    drawStyledEllipse(ctx, -headR * 0.9, headCY + headR * 0.2, headR * 0.32, headR * 0.75, color, artStyle, 3);
+  }
+}
+
+function drawFrontHair(
+  ctx: CanvasCtx2D,
+  style: HairStyleId,
+  color: string,
+  headCY: number,
+  headR: number,
+  artStyle: ArtStyle
+) {
+  if (style === 'bald') return;
+  const cfg = ART_STYLE_CONFIGS[artStyle];
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = cfg.strokeColor;
+  ctx.lineWidth = Math.max(1.5, headR * 0.07) * cfg.strokeWidthFactor;
+  ctx.lineJoin = 'round';
+
+  ctx.beginPath();
+  if (style === 'spiky') {
+    ctx.arc(0, headCY, headR * 1.02, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.lineTo(headR * 0.6, headCY - headR * 0.55);
+    ctx.lineTo(headR * 0.25, headCY - headR * 0.9);
+    ctx.lineTo(0, headCY - headR * 0.45);
+    ctx.lineTo(-headR * 0.35, headCY - headR * 0.85);
+    ctx.lineTo(-headR * 0.7, headCY - headR * 0.5);
+    ctx.closePath();
+  } else if (style === 'side_part') {
+    ctx.arc(0, headCY - headR * 0.05, headR * 1.04, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.quadraticCurveTo(headR * 0.3, headCY - headR * 0.35, -headR * 0.95, headCY - headR * 0.2);
+    ctx.closePath();
+  } else {
+    // Classic neat bangs (matches reference screenshot)
+    ctx.arc(0, headCY - headR * 0.06, headR * 1.03, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.quadraticCurveTo(headR * 0.45, headCY - headR * 0.45, 0, headCY - headR * 0.45);
+    ctx.quadraticCurveTo(-headR * 0.45, headCY - headR * 0.45, -headR * 0.98, headCY - headR * 0.25);
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawHeadwear(
+  ctx: CanvasCtx2D,
+  headwear: HeadwearId,
+  accent: string,
+  headCY: number,
+  headR: number,
+  u: number,
+  artStyle: ArtStyle
+) {
+  if (headwear === 'none') return;
+  const cfg = ART_STYLE_CONFIGS[artStyle];
+  ctx.save();
+  ctx.strokeStyle = cfg.strokeColor;
+  ctx.lineWidth = Math.max(2, u * 0.015) * cfg.strokeWidthFactor;
+  ctx.lineJoin = 'round';
+
+  if (headwear === 'non_la') {
+    // Vietnamese conical hat (Nón lá) like reference screenshot
+    ctx.beginPath();
+    ctx.moveTo(0, headCY - headR * 1.85);
+    ctx.lineTo(headR * 1.75, headCY - headR * 0.42);
+    ctx.quadraticCurveTo(0, headCY - headR * 0.25, -headR * 1.75, headCY - headR * 0.42);
+    ctx.closePath();
+    ctx.fillStyle = '#e7c98f';
+    ctx.fill();
+    ctx.stroke();
+
+    // Rib lines on conical hat
+    ctx.beginPath();
+    ctx.moveTo(-headR * 1.15, headCY - headR * 0.85);
+    ctx.quadraticCurveTo(0, headCY - headR * 0.72, headR * 1.15, headCY - headR * 0.85);
+    ctx.moveTo(-headR * 0.65, headCY - headR * 1.25);
+    ctx.quadraticCurveTo(0, headCY - headR * 1.16, headR * 0.65, headCY - headR * 1.25);
+    ctx.strokeStyle = 'rgba(120, 82, 42, 0.45)';
+    ctx.stroke();
+  } else if (headwear === 'mu_vua') {
+    // Royal crown / Mũ bình thiên
+    drawStyledRect(ctx, -headR * 0.9, headCY - headR * 1.35, headR * 1.8, headR * 0.55, '#1e293b', artStyle, 3, 6);
+    drawStyledRect(ctx, -headR * 1.35, headCY - headR * 1.5, headR * 2.7, headR * 0.2, '#eab308', artStyle, 2.5, 4);
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * headR * 0.48, headCY - headR * 1.3);
+      ctx.lineTo(i * headR * 0.48, headCY - headR * 0.85);
+      ctx.stroke();
+      drawStyledCircle(ctx, i * headR * 0.48, headCY - headR * 0.85, headR * 0.07, '#ef4444', artStyle, 1.2);
+    }
+  } else if (headwear === 'mu_quan') {
+    // Mandarin hat with wings
+    drawStyledRect(ctx, -headR * 0.85, headCY - headR * 1.35, headR * 1.7, headR * 0.6, '#1e293b', artStyle, 3, 8);
+    drawStyledEllipse(ctx, -headR * 1.28, headCY - headR * 1.0, headR * 0.55, headR * 0.14, '#334155', artStyle, 2);
+    drawStyledEllipse(ctx, headR * 1.28, headCY - headR * 1.0, headR * 0.55, headR * 0.14, '#334155', artStyle, 2);
+  } else if (headwear === 'khan_xep') {
+    drawStyledRect(ctx, -headR * 0.96, headCY - headR * 1.18, headR * 1.92, headR * 0.48, '#1e293b', artStyle, 3, 10);
+    ctx.beginPath();
+    ctx.moveTo(-headR * 0.85, headCY - headR * 0.94);
+    ctx.lineTo(headR * 0.85, headCY - headR * 0.94);
+    ctx.strokeStyle = '#64748b';
+    ctx.stroke();
+  } else if (headwear === 'mu_linh') {
+    ctx.beginPath();
+    ctx.arc(0, headCY - headR * 0.65, headR * 1.05, Math.PI, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#94a3b8';
+    ctx.fill();
+    ctx.stroke();
+    drawStyledCircle(ctx, 0, headCY - headR * 1.78, headR * 0.18, '#dc2626', artStyle, 2);
+  } else if (headwear === 'mu_tham_tu') {
+    drawStyledRect(ctx, -headR * 1.3, headCY - headR * 0.8, headR * 2.6, headR * 0.22, '#78350f', artStyle, 2.5, 6);
+    drawStyledRect(ctx, -headR * 0.82, headCY - headR * 1.38, headR * 1.64, headR * 0.6, '#92400e', artStyle, 3, 10);
+  } else if (headwear === 'mu_phi_hanh_gia') {
+    ctx.save();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = Math.max(4, u * 0.025);
+    ctx.beginPath();
+    ctx.arc(0, headCY, headR * 1.35, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.2)';
+    ctx.fill();
+    ctx.restore();
+  } else if (headwear === 'tai_nghe') {
+    ctx.beginPath();
+    ctx.arc(0, headCY, headR * 1.1, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(4, u * 0.025);
+    ctx.stroke();
+    drawStyledRect(ctx, -headR * 1.15, headCY - headR * 0.25, headR * 0.22, headR * 0.55, accent, artStyle, 2, 6);
+    drawStyledRect(ctx, headR * 0.93, headCY - headR * 0.25, headR * 0.22, headR * 0.55, accent, artStyle, 2, 6);
+  } else if (headwear === 'vong_nguyet_que') {
+    ctx.strokeStyle = '#16a34a';
+    ctx.lineWidth = Math.max(3, u * 0.02);
+    ctx.beginPath();
+    ctx.arc(0, headCY - headR * 0.2, headR * 1.02, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawEmotionFx(
+  ctx: CanvasCtx2D,
+  emotion: EmotionId,
+  headCY: number,
+  headR: number,
+  u: number,
+  t: number,
+  artStyle: ArtStyle
+) {
+  if (emotion === 'thinking') {
+    ctx.save();
+    ctx.font = getFontString(u * 0.16, '800', artStyle);
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#1e1b18';
+    ctx.lineWidth = 3;
+    const fy = headCY - headR * 1.35 + Math.sin(t * 4) * u * 0.02;
+    ctx.strokeText('?', headR * 0.95, fy);
+    ctx.fillText('?', headR * 0.95, fy);
+    ctx.restore();
+  } else if (emotion === 'surprised') {
+    ctx.save();
+    ctx.font = getFontString(u * 0.18, '800', artStyle);
+    ctx.fillStyle = '#ef4444';
+    ctx.strokeStyle = '#1e1b18';
+    ctx.lineWidth = 3;
+    const fy = headCY - headR * 1.35;
+    ctx.strokeText('!', headR * 0.95, fy);
+    ctx.fillText('!', headR * 0.95, fy);
+    ctx.restore();
+  } else if (emotion === 'worried') {
+    // Sweat drop
+    drawStyledCircle(ctx, headR * 0.82, headCY - headR * 0.35 + (t % 1) * u * 0.03, u * 0.028, '#38bdf8', artStyle, 1.5);
+  } else if (emotion === 'angry') {
+    ctx.save();
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = Math.max(2, u * 0.012);
+    const vx = headR * 0.62;
+    const vy = headCY - headR * 0.58;
+    ctx.beginPath();
+    ctx.moveTo(vx - 6, vy - 2);
+    ctx.lineTo(vx - 2, vy - 6);
+    ctx.moveTo(vx + 6, vy - 2);
+    ctx.lineTo(vx + 2, vy - 6);
+    ctx.stroke();
+    ctx.restore();
+  }
+}

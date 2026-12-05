@@ -1,0 +1,109 @@
+import asyncio
+import json
+import re
+import sys
+import edge_tts
+
+
+def sanitize_text(raw: str) -> str:
+    # Strip control chars and normalize whitespace/punctuation that can trip Edge TTS SSML
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", str(raw or ""))
+    cleaned = cleaned.replace("&", " và ").replace("<", " ").replace(">", " ")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
+async def synth_once(
+    text: str, voice: str, rate: str, pitch: str, mp3_path: str, meta_path: str
+) -> None:
+    kwargs = {"text": text, "voice": voice}
+    if rate and rate != "+0%":
+        kwargs["rate"] = rate
+    if pitch and pitch != "+0Hz":
+        kwargs["pitch"] = pitch
+
+    communicate = edge_tts.Communicate(**kwargs)
+    audio_bytes = bytearray()
+    word_timings = []
+    max_end_sec = 0.0
+
+    async for chunk in communicate.stream():
+        ctype = chunk.get("type")
+        if ctype == "audio":
+            audio_bytes.extend(chunk["data"])
+        elif ctype in ("WordBoundary", "SentenceBoundary"):
+            offset_sec = float(chunk.get("offset", 0)) / 10_000_000.0
+            dur_sec = float(chunk.get("duration", 0)) / 10_000_000.0
+            end_sec = offset_sec + dur_sec
+            if end_sec > max_end_sec:
+                max_end_sec = end_sec
+            if ctype == "WordBoundary":
+                word_timings.append(
+                    {
+                        "word": str(chunk.get("text", "")),
+                        "startSec": round(offset_sec, 3),
+                        "endSec": round(end_sec, 3),
+                    }
+                )
+
+    if len(audio_bytes) < 256:
+        raise RuntimeError(f"Empty audio payload ({len(audio_bytes)} bytes) for voice {voice}")
+
+    # Only write to disk after verifying valid audio bytes in memory (prevents 0-byte corrupted cache files)
+    with open(mp3_path, "wb") as audio_file:
+        audio_file.write(audio_bytes)
+
+    meta_payload = {
+        "duration": round(max_end_sec, 3),
+        "wordTimings": word_timings,
+    }
+    with open(meta_path, "w", encoding="utf-8") as mf:
+        json.dump(meta_payload, mf, ensure_ascii=False)
+
+
+async def main() -> None:
+    raw = sys.stdin.buffer.read().decode("utf-8")
+    payload = json.loads(raw)
+    text = sanitize_text(payload["text"])
+    if not text:
+        raise RuntimeError("Empty dialogue text")
+
+    voice = payload["voice"]
+    rate = payload.get("rate", "+0%")
+    pitch = payload.get("pitch", "+0Hz")
+    mp3_path = payload["mp3"]
+    meta_path = payload["meta"]
+
+    # Ranked fallback attempts: exact params -> drop pitch (biggest culprit on vi-VN voices) -> default params -> alt vi-VN voice
+    attempts: list[tuple[str, str, str]] = [(voice, rate, pitch)]
+    if pitch != "+0Hz":
+        attempts.append((voice, rate, "+0Hz"))
+    if rate != "+0%":
+        attempts.append((voice, "+0%", "+0Hz"))
+    if voice == "vi-VN-NamMinhNeural":
+        attempts.append(("vi-VN-HoaiMyNeural", "+0%", "+0Hz"))
+    elif voice == "vi-VN-HoaiMyNeural":
+        attempts.append(("vi-VN-NamMinhNeural", "+0%", "+0Hz"))
+
+    # Deduplicate while preserving order
+    seen = set()
+    unique_attempts = []
+    for item in attempts:
+        if item not in seen:
+            seen.add(item)
+            unique_attempts.append(item)
+
+    last_err = None
+    for v, r, p in unique_attempts:
+        try:
+            await asyncio.wait_for(synth_once(text, v, r, p, mp3_path, meta_path), timeout=18.0)
+            return
+        except Exception as exc:
+            last_err = exc
+            await asyncio.sleep(0.35)
+
+    raise RuntimeError(f"Edge TTS failed after fallbacks: {last_err}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

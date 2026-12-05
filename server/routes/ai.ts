@@ -1,0 +1,123 @@
+import { Router } from 'express';
+import {
+  evaluateWithAi,
+  expandSceneDialogueWithAi,
+  generateCharacterWithAi,
+  generateFullMovieWithAi,
+  generatePlatformCaptionsWithAi,
+} from '../services/aiService.js';
+import { parsePlatformCaptions } from '../../shared/utils/platformCaptions.js';
+import { repairAndValidateProjectJson } from '../../shared/utils/promptBuilder.js';
+import { saveProject } from '../utils/storage.js';
+import { directProject } from '../../shared/director/autoDirector.js';
+
+export const aiRouter = Router();
+
+aiRouter.post('/generate-movie', async (req, res) => {
+  // Stream progress via SSE or return JSON directly
+  const useSse = req.headers.accept?.includes('text/event-stream');
+  if (useSse) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    const send = (event: string, data: unknown) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      const project = await generateFullMovieWithAi(req.body, (step, percent) => {
+        send('progress', { step, percent });
+      });
+      const saved = await saveProject(project);
+      send('done', { project: saved });
+      res.end();
+    } catch (err: any) {
+      send('error', { error: err.message });
+      res.end();
+    }
+    return;
+  }
+
+  try {
+    const project = await generateFullMovieWithAi(req.body);
+    const saved = await saveProject(project);
+    res.json({ project: saved });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+aiRouter.post('/import-json', async (req, res) => {
+  const { rawText, defaults, save = true, director } = req.body;
+  if (!rawText || typeof rawText !== 'string') {
+    return res.status(400).json({ error: 'Chưa dán nội dung JSON.' });
+  }
+  const result = repairAndValidateProjectJson(rawText, defaults);
+  if (!result.ok) {
+    return res.status(400).json({ error: result.error });
+  }
+  const intensity = ['calm', 'balanced', 'energetic'].includes(director) ? director : undefined;
+  const base = intensity ? directProject(result.project, { intensity }).project : result.project;
+  const project = save ? await saveProject(base) : base;
+  res.json({ project });
+});
+
+aiRouter.post('/evaluate', async (req, res) => {
+  try {
+    const { project } = req.body;
+    if (!project) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    const feedback = await evaluateWithAi(project);
+    res.json({ feedback });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+aiRouter.post('/expand-scene', async (req, res) => {
+  try {
+    const { projectTitle, sceneTitle, currentText, language = 'vi' } = req.body;
+    if (!currentText) return res.status(400).json({ error: 'Thiếu nội dung lời thoại.' });
+    const result = await expandSceneDialogueWithAi({
+      projectTitle: projectTitle || 'Phim hoạt hình',
+      sceneTitle: sceneTitle || 'Cảnh',
+      currentText,
+      language,
+    });
+    res.json(result);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+aiRouter.post('/generate-character', async (req, res) => {
+  try {
+    const { prompt } = req.body;
+    if (!prompt || typeof prompt !== 'string') {
+      return res.status(400).json({ error: 'Vui lòng nhập mô tả nhân vật.' });
+    }
+    const character = await generateCharacterWithAi(prompt);
+    res.json({ character });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+aiRouter.post('/direct', (req, res) => {
+  const { project, intensity } = req.body ?? {};
+  if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+  res.json(directProject(project, { intensity }));
+});
+
+aiRouter.post('/captions', async (req, res) => {
+  try {
+    const { project, rawText } = req.body ?? {};
+    // rawText: chế độ miễn phí — người dùng dán kết quả từ ChatGPT/Gemini/Claude
+    if (typeof rawText === 'string' && rawText.trim()) {
+      return res.json({ captions: parsePlatformCaptions(rawText) });
+    }
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    res.json({ captions: await generatePlatformCaptionsWithAi(project) });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});

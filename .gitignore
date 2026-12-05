@@ -1,0 +1,24 @@
+# Phụ thuộc & bản build
+node_modules/
+client/dist/
+dist/
+*.tsbuildinfo
+
+# Dữ liệu cá nhân: dự án, khóa API (settings.json), cache giọng đọc, video đã xuất
+data/
+
+# Môi trường & bí mật
+.env
+.env.*
+!.env.example
+
+# Cài đặt cục bộ của Claude Code
+.claude/settings.local.json
+
+# Rác hệ điều hành / editor / log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+npm-debug.log*

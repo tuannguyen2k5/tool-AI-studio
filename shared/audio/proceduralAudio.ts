@@ -1,0 +1,352 @@
+import type { BgmPreset, SfxId } from '../types.js';
+
+export const AUDIO_SAMPLE_RATE = 44100;
+
+export const BGM_CATALOG: { id: BgmPreset; name: string; mood: string }[] = [
+  { id: 'none', name: 'Không nhạc nền', mood: 'Yên tĩnh' },
+  { id: 'gentle_folk', name: 'Nhẹ (Ngũ cung dân gian)', mood: 'Hợp lịch sử & kể chuyện' },
+  { id: 'epic_history', name: 'Hào hùng sử thi', mood: 'Chiến trận & cao trào' },
+  { id: 'lofi_study', name: 'Lo-fi Kiến thức', mood: 'Khoa học, Tài chính, Tâm lý' },
+  { id: 'playful', name: 'Vui tươi năng động', mood: 'Giải thích, TikTok, Tech' },
+  { id: 'mystery', name: 'Bí ẩn kịch tính', mood: 'Phá án, Plot twist' },
+  { id: 'upbeat_pop', name: 'Sôi động bắt tai', mood: 'TikTok / Reels nhịp nhanh, top-list' },
+  { id: 'emotional_piano', name: 'Piano cảm xúc', mood: 'Chuyện cảm động, tâm lý, kết truyện' },
+  { id: 'tech_pulse', name: 'Nhịp công nghệ', mood: 'AI, công nghệ, tài chính hiện đại' },
+];
+
+export const SFX_CATALOG: { id: SfxId; name: string }[] = [
+  { id: 'none', name: 'Không tiếng động' },
+  { id: 'pop', name: 'Pop (Hiện đồ vật)' },
+  { id: 'whoosh', name: 'Whoosh (Lướt nhanh)' },
+  { id: 'coin', name: 'Keng tiền xu' },
+  { id: 'stamp', name: 'Đóng dấu / Mốc năm' },
+  { id: 'drum', name: 'Trống hào hùng' },
+  { id: 'ding', name: 'Ding (Ý tưởng sáng)' },
+  { id: 'alert', name: 'Cảnh báo (!)' },
+  { id: 'paper', name: 'Giấy sột soạt' },
+];
+
+export const VALID_BGM_PRESETS: BgmPreset[] = [
+  'none',
+  'gentle_folk',
+  'epic_history',
+  'lofi_study',
+  'playful',
+  'mystery',
+  'upbeat_pop',
+  'emotional_piano',
+  'tech_pulse',
+];
+
+export function normalizeBgmPreset(
+  raw: unknown,
+  fallback: BgmPreset = 'gentle_folk'
+): BgmPreset {
+  if (typeof raw === 'string') {
+    const clean = raw.trim().toLowerCase();
+    if ((VALID_BGM_PRESETS as string[]).includes(clean)) {
+      return clean as BgmPreset;
+    }
+    if (/none|silent|off|khong/.test(clean)) return 'none';
+    if (/piano|emotional|sad|touching|cam_dong|buon/.test(clean)) return 'emotional_piano';
+    if (/tech|synth|electronic|futur|cyber|cong_nghe/.test(clean)) return 'tech_pulse';
+    if (/pop|energetic|trend|dance|edm|soi_dong/.test(clean)) return 'upbeat_pop';
+    if (/epic|orchestral|heroic|war|battle|dramatic|cinematic|hao_hung/.test(clean)) {
+      return 'epic_history';
+    }
+    if (/mystery|dark|suspense|horror|bi_an|thriller/.test(clean)) {
+      return 'mystery';
+    }
+    if (/lofi|calm|study|chill|soft|ambient|relax/.test(clean)) {
+      return 'lofi_study';
+    }
+    if (/playful|fun|upbeat|tech|happy|vui/.test(clean)) {
+      return 'playful';
+    }
+    if (/folk|dan_gian|nha_nhac|co_truyen/.test(clean)) {
+      return 'gentle_folk';
+    }
+  }
+  return (VALID_BGM_PRESETS as string[]).includes(fallback) ? fallback : 'gentle_folk';
+}
+
+/**
+ * Generates copyright-free loopable procedural BGM mono samples at sampleRate.
+ */
+export function synthesizeBgmSamples(
+  preset: BgmPreset,
+  durationSec: number,
+  sampleRate = AUDIO_SAMPLE_RATE
+): Float32Array {
+  const totalSamples = Math.max(1, Math.ceil(durationSec * sampleRate));
+  const out = new Float32Array(totalSamples);
+  const safePreset = normalizeBgmPreset(preset);
+  if (safePreset === 'none') return out;
+
+  // Pentatonic & scale frequencies
+  const scales: Record<
+    Exclude<BgmPreset, 'none'>,
+    { notes: number[]; bpm: number; wave: 'pluck' | 'pad' | 'bass' | 'piano' | 'arp'; beat?: boolean }
+  > = {
+    gentle_folk: { notes: [261.63, 293.66, 329.63, 392.0, 440.0, 523.25], bpm: 84, wave: 'pluck' },
+    epic_history: { notes: [146.83, 174.61, 220.0, 261.63, 293.66, 349.23], bpm: 108, wave: 'bass' },
+    lofi_study: { notes: [220.0, 261.63, 329.63, 392.0, 493.88], bpm: 76, wave: 'pad' },
+    playful: { notes: [329.63, 392.0, 440.0, 523.25, 659.25], bpm: 118, wave: 'pluck' },
+    mystery: { notes: [196.0, 207.65, 246.94, 293.66, 311.13], bpm: 72, wave: 'pad' },
+    upbeat_pop: { notes: [293.66, 349.23, 392.0, 440.0, 523.25, 587.33], bpm: 124, wave: 'pluck', beat: true },
+    emotional_piano: { notes: [220.0, 261.63, 329.63, 349.23, 392.0, 440.0], bpm: 66, wave: 'piano' },
+    tech_pulse: { notes: [196.0, 233.08, 293.66, 349.23, 392.0, 466.16], bpm: 112, wave: 'arp', beat: true },
+  };
+
+  const cfg = scales[safePreset] ?? scales.gentle_folk;
+  const beatDur = 60 / cfg.bpm;
+  const pattern = [0, 2, 3, 4, 2, 1, 3, 0, 4, 5 % cfg.notes.length, 3, 2];
+
+  for (let i = 0; i < totalSamples; i++) {
+    const t = i / sampleRate;
+    const stepIdx = Math.floor(t / beatDur);
+    const localT = t - stepIdx * beatDur;
+    const note = cfg.notes[pattern[stepIdx % pattern.length]];
+
+    let sample = 0;
+    if (cfg.wave === 'pluck') {
+      const env = Math.exp(-localT * 5.2);
+      sample =
+        (Math.sin(2 * Math.PI * note * t) * 0.65 +
+          Math.sin(2 * Math.PI * note * 2 * t) * 0.25) *
+        env *
+        0.22;
+      // Soft bass root on beat 0 & 4
+      if (stepIdx % 4 === 0) {
+        sample += Math.sin(2 * Math.PI * (note * 0.5) * t) * Math.exp(-localT * 3) * 0.12;
+      }
+    } else if (cfg.wave === 'pad') {
+      const env = Math.sin((localT / beatDur) * Math.PI);
+      sample =
+        (Math.sin(2 * Math.PI * note * t) * 0.5 +
+          Math.sin(2 * Math.PI * (note * 1.5) * t) * 0.25) *
+        (0.4 + 0.6 * env) *
+        0.16;
+    } else if (cfg.wave === 'piano') {
+      // Piano: tấn công nhanh, tắt dần, thêm bội âm & nốt trầm mỗi ô nhịp
+      const env = Math.exp(-localT * 2.6);
+      sample =
+        (Math.sin(2 * Math.PI * note * t) * 0.6 +
+          Math.sin(2 * Math.PI * note * 2 * t) * 0.18 * Math.exp(-localT * 6) +
+          Math.sin(2 * Math.PI * note * 3 * t) * 0.07 * Math.exp(-localT * 9)) *
+        env *
+        0.2;
+      if (stepIdx % 4 === 0) {
+        sample += Math.sin(2 * Math.PI * (note * 0.5) * t) * Math.exp(-localT * 1.6) * 0.1;
+      }
+    } else if (cfg.wave === 'arp') {
+      // Arpeggio synth 1/2 phách: sóng vuông mềm
+      const half = beatDur / 2;
+      const sub = Math.floor(localT / half);
+      const subT = localT - sub * half;
+      const n = cfg.notes[(pattern[stepIdx % pattern.length] + sub * 2) % cfg.notes.length];
+      const sq = Math.tanh(Math.sin(2 * Math.PI * n * t) * 3);
+      sample = sq * Math.exp(-subT * 7) * 0.1;
+      sample += Math.sin(2 * Math.PI * (cfg.notes[0] * 0.5) * t) * 0.05;
+    } else {
+      // Epic history: deep string pulse + soft drum on beat 0/2
+      const env = Math.exp(-localT * 3.5);
+      sample =
+        (Math.sin(2 * Math.PI * note * t) * 0.5 +
+          Math.sin(2 * Math.PI * (note * 0.5) * t) * 0.4) *
+        env *
+        0.22;
+      if (stepIdx % 2 === 0 && localT < 0.16) {
+        const drumFreq = 110 * Math.exp(-localT * 18);
+        sample += Math.sin(2 * Math.PI * drumFreq * localT) * Math.exp(-localT * 20) * 0.25;
+      }
+    }
+
+    if (cfg.beat) {
+      // Trống kick mỗi phách + hi-hat (nhiễu giả ngẫu nhiên xác định) ở nửa phách
+      if (localT < 0.18) {
+        const f = 120 * Math.exp(-localT * 22) + 45;
+        sample += Math.sin(2 * Math.PI * f * localT) * Math.exp(-localT * 16) * 0.22;
+      }
+      const hatT = localT - beatDur / 2;
+      if (hatT >= 0 && hatT < 0.05) {
+        const noise = Math.sin(i * 12.9898) * 43758.5453;
+        sample += (noise - Math.floor(noise) - 0.5) * Math.exp(-hatT * 90) * 0.12;
+      }
+    }
+
+    out[i] = Math.max(-0.9, Math.min(0.9, sample));
+  }
+  return out;
+}
+
+/**
+ * Generates short procedural SFX mono PCM samples.
+ */
+export function synthesizeSfxSamples(
+  sfx: SfxId,
+  sampleRate = AUDIO_SAMPLE_RATE
+): Float32Array {
+  if (sfx === 'none') return new Float32Array(0);
+  const durations: Record<Exclude<SfxId, 'none'>, number> = {
+    pop: 0.14,
+    whoosh: 0.28,
+    coin: 0.35,
+    stamp: 0.22,
+    drum: 0.36,
+    ding: 0.45,
+    alert: 0.3,
+    paper: 0.24,
+  };
+  const len = Math.ceil(durations[sfx] * sampleRate);
+  const out = new Float32Array(len);
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const p = i / len;
+    let v = 0;
+    if (sfx === 'pop') {
+      const freq = 260 + p * 520;
+      v = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 28) * 0.55;
+    } else if (sfx === 'coin') {
+      const f = t < 0.08 ? 987.77 : 1318.51;
+      v = Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 9) * 0.42;
+    } else if (sfx === 'ding') {
+      v =
+        (Math.sin(2 * Math.PI * 1046.5 * t) * 0.6 +
+          Math.sin(2 * Math.PI * 1567.98 * t) * 0.3) *
+        Math.exp(-t * 7.5) *
+        0.45;
+    } else if (sfx === 'stamp' || sfx === 'drum') {
+      const f = (sfx === 'stamp' ? 140 : 110) * Math.exp(-t * 14);
+      v = Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 12) * 0.65;
+    } else if (sfx === 'alert') {
+      const f = t < 0.14 ? 780 : 960;
+      v = Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 8) * 0.42;
+    } else {
+      // Filtered noise for whoosh / paper
+      const noise = Math.sin(i * 12.9898) * 43758.5453;
+      const white = (noise - Math.floor(noise)) * 2 - 1;
+      const env = Math.sin(p * Math.PI);
+      v = white * env * 0.25;
+    }
+    out[i] = Math.max(-0.95, Math.min(0.95, v));
+  }
+  return out;
+}
+
+export interface DialogueMixTrack {
+  startSec: number;
+  samples: Float32Array;
+}
+
+export interface SfxMixEvent {
+  startSec: number;
+  sfx: SfxId;
+}
+
+/**
+ * Mixes BGM (with smooth auto-ducking whenever dialogue is active), Dialogue tracks, and SFX into a single mono Float32Array.
+ */
+export function mixMasterAudio(
+  totalDurationSec: number,
+  bgmPreset: BgmPreset,
+  bgmVolume: number,
+  dialogues: DialogueMixTrack[],
+  sfxEvents: SfxMixEvent[],
+  sampleRate = AUDIO_SAMPLE_RATE
+): Float32Array {
+  const totalSamples = Math.max(1, Math.ceil(totalDurationSec * sampleRate));
+  const mix = synthesizeBgmSamples(bgmPreset, totalDurationSec, sampleRate);
+
+  // Build speech activity mask for smooth auto-ducking
+  const speechActive = new Uint8Array(totalSamples);
+  const padSamples = Math.round(0.15 * sampleRate);
+  for (const dlg of dialogues) {
+    const startIdx = Math.max(0, Math.floor(dlg.startSec * sampleRate) - padSamples);
+    const endIdx = Math.min(
+      totalSamples - 1,
+      Math.floor(dlg.startSec * sampleRate) + dlg.samples.length + padSamples
+    );
+    for (let i = startIdx; i <= endIdx; i++) {
+      speechActive[i] = 1;
+    }
+  }
+
+  // Apply smoothed ducking gain to BGM
+  let currentDuck = 1.0;
+  const vol = Math.max(0, Math.min(1, bgmVolume));
+  for (let i = 0; i < totalSamples; i++) {
+    const targetDuck = speechActive[i] ? 0.22 : 1.0;
+    currentDuck += (targetDuck - currentDuck) * 0.0025;
+    mix[i] = mix[i] * vol * currentDuck;
+  }
+
+  // Add dialogues
+  for (const dlg of dialogues) {
+    const startIdx = Math.max(0, Math.floor(dlg.startSec * sampleRate));
+    const maxCopy = Math.min(dlg.samples.length, totalSamples - startIdx);
+    for (let i = 0; i < maxCopy; i++) {
+      mix[startIdx + i] += dlg.samples[i];
+    }
+  }
+
+  // Add SFX
+  const sfxCache = new Map<SfxId, Float32Array>();
+  for (const ev of sfxEvents) {
+    if (ev.sfx === 'none') continue;
+    let sfxBuf = sfxCache.get(ev.sfx);
+    if (!sfxBuf) {
+      sfxBuf = synthesizeSfxSamples(ev.sfx, sampleRate);
+      sfxCache.set(ev.sfx, sfxBuf);
+    }
+    const startIdx = Math.max(0, Math.floor(ev.startSec * sampleRate));
+    const maxCopy = Math.min(sfxBuf.length, totalSamples - startIdx);
+    for (let i = 0; i < maxCopy; i++) {
+      mix[startIdx + i] += sfxBuf[i] * 0.65;
+    }
+  }
+
+  // Soft limiter to prevent clipping
+  for (let i = 0; i < totalSamples; i++) {
+    if (mix[i] > 0.96) mix[i] = 0.96 + (mix[i] - 0.96) * 0.1;
+    if (mix[i] < -0.96) mix[i] = -0.96 + (mix[i] + 0.96) * 0.1;
+    mix[i] = Math.max(-1, Math.min(1, mix[i]));
+  }
+  return mix;
+}
+
+export function encodeWav(samples: Float32Array, sampleRate = AUDIO_SAMPLE_RATE): Uint8Array {
+  const byteLength = 44 + samples.length * 2;
+  const buffer = new ArrayBuffer(byteLength);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i++) {
+      view.setUint8(offset + i, s.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true); // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  writeStr(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    offset += 2;
+  }
+
+  return new Uint8Array(buffer);
+}

@@ -1,0 +1,255 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  Check,
+  ChevronDown,
+  FolderOpen,
+  Clapperboard,
+  Menu,
+  Plus,
+  Video,
+} from 'lucide-react';
+import { getProjectDuration } from '@shared/engine/renderFrame';
+import { NICHE_PACKS } from '@shared/niches/nichePacks';
+import { runProjectQa } from '@shared/utils/qaChecker';
+import { useStudioStore, type MainTab } from '../../store/useStudioStore';
+import { getNavItem, PROJECT_TABS } from './navConfig';
+
+export function formatMMSS(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+const ProjectSwitcher: React.FC = () => {
+  const { project, projectsList, openProjectById, saveStatus, lastSavedText, setActiveTab } = useStudioStore();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const niche = NICHE_PACKS[project.niche];
+
+  return (
+    <div ref={ref} className="relative min-w-0">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-2 min-w-0 max-w-[340px] px-2.5 py-1.5 rounded-lg hover:bg-slate-800/70 cursor-pointer"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title="Đổi dự án đang mở"
+      >
+        <span className="text-lg leading-none shrink-0">{niche?.icon ?? '🎬'}</span>
+        <span className="min-w-0 text-left">
+          <span className="block text-sm font-semibold text-white truncate">{project.title}</span>
+          <span className="block text-[11px] text-slate-400 truncate">
+            {project.aspectRatio} · {project.scenes.length} cảnh · {formatMMSS(getProjectDuration(project))} ·{' '}
+            <span className={saveStatus === 'unsaved' ? 'text-rose-400' : 'text-emerald-400/90'}>
+              {saveStatus === 'saving' ? 'đang lưu…' : saveStatus === 'unsaved' ? 'chưa lưu được' : `đã lưu ${lastSavedText}`}
+            </span>
+          </span>
+        </span>
+        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-full mt-1.5 w-[min(380px,calc(100vw-2rem))] z-50 ui-card shadow-2xl p-1.5 ui-fade-up">
+          <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Dự án gần đây
+          </div>
+          <ul className="max-h-80 overflow-y-auto" role="listbox">
+            {projectsList.map((p) => {
+              const active = p.id === project.id;
+              return (
+                <li key={p.id}>
+                  <button
+                    role="option"
+                    aria-selected={active}
+                    onClick={async () => {
+                      setOpen(false);
+                      if (!active) await openProjectById(p.id);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left cursor-pointer ${
+                      active ? 'bg-amber-500/10' : 'hover:bg-slate-800/70'
+                    }`}
+                  >
+                    <span className="text-base shrink-0">{NICHE_PACKS[p.niche as keyof typeof NICHE_PACKS]?.icon ?? '🎬'}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm text-slate-100 truncate">{p.title}</span>
+                      <span className="block text-[11px] text-slate-500">
+                        {p.aspectRatio} · {p.sceneCount} cảnh · {formatMMSS(p.durationSec)}
+                      </span>
+                    </span>
+                    {active && <Check className="w-4 h-4 text-amber-400 shrink-0" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="border-t border-slate-800 mt-1 pt-1 flex gap-1">
+            <button
+              onClick={() => {
+                setOpen(false);
+                setActiveTab('home');
+              }}
+              className="ui-btn ui-btn-ghost flex-1 text-xs"
+            >
+              <FolderOpen className="w-3.5 h-3.5" /> Tất cả dự án
+            </button>
+            <button
+              onClick={() => {
+                setOpen(false);
+                setActiveTab('create');
+              }}
+              className="ui-btn ui-btn-ghost flex-1 text-xs"
+            >
+              <Plus className="w-3.5 h-3.5" /> Video mới
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const WorkflowSteps: React.FC = () => {
+  const { project, activeTab, setActiveTab, setExportModalOpen } = useStudioStore();
+
+  const status = useMemo(() => {
+    const lines = project.scenes.flatMap((s) => s.dialogues).filter((d) => d.text.trim().length > 0);
+    const voiced = lines.filter((d) => Boolean(d.audioUrl)).length;
+    const qaErrors = runProjectQa(project).filter((i) => i.severity === 'error').length;
+    return {
+      script: lines.length > 0,
+      voice: lines.length > 0 && voiced === lines.length,
+      voiceText: lines.length > 0 ? `${voiced}/${lines.length}` : '',
+      qa: qaErrors === 0,
+    };
+  }, [project]);
+
+  const steps: { key: string; label: string; done: boolean; hint?: string; tab?: MainTab; onClick: () => void }[] = [
+    { key: 'script', label: 'Kịch bản', done: status.script, tab: 'script', onClick: () => setActiveTab('script') },
+    {
+      key: 'voice',
+      label: 'Giọng đọc',
+      done: status.voice,
+      hint: status.voiceText,
+      onClick: () => setActiveTab('script'),
+    },
+    { key: 'studio', label: 'Dựng & soát', done: status.qa, tab: 'studio', onClick: () => setActiveTab('studio') },
+    { key: 'export', label: 'Xuất & đăng', done: false, onClick: () => setExportModalOpen(true) },
+  ];
+
+  return (
+    <ol className="hidden xl:flex items-center gap-1" aria-label="Quy trình làm video">
+      {steps.map((st, i) => {
+        const current = st.tab === activeTab;
+        return (
+          <li key={st.key} className="flex items-center gap-1">
+            <button
+              onClick={st.onClick}
+              title={st.hint ? `${st.label}: ${st.hint} câu đã có giọng` : st.label}
+              className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full text-xs cursor-pointer border transition ${
+                current
+                  ? 'border-amber-400/60 bg-amber-500/10 text-amber-200'
+                  : 'border-transparent text-slate-400 hover:text-white hover:bg-slate-800/70'
+              }`}
+            >
+              <span
+                className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                  st.done ? 'bg-emerald-500 text-slate-950' : current ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+                }`}
+              >
+                {st.done ? <Check className="w-3 h-3" /> : i + 1}
+              </span>
+              {st.label}
+            </button>
+            {i < steps.length - 1 && <span className="w-3 h-px bg-slate-700" />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+};
+
+export const TopBar: React.FC = () => {
+  const { activeTab, setActiveTab, setExportModalOpen, setThumbnailModalOpen, setMobileNavOpen, setDirectorModalOpen } =
+    useStudioStore();
+  const isProjectTab = PROJECT_TABS.includes(activeTab);
+  const nav = getNavItem(activeTab);
+
+  return (
+    <header className="h-14 shrink-0 bg-[#12161f] border-b border-slate-800/90 px-3 flex items-center justify-between gap-3">
+      <div className="flex items-center gap-1.5 min-w-0">
+        <button
+          onClick={() => setMobileNavOpen(true)}
+          className="md:hidden p-2 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer"
+          aria-label="Mở menu"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+        {isProjectTab ? (
+          <ProjectSwitcher />
+        ) : (
+          <div className="min-w-0 px-1">
+            <h1 className="text-sm font-bold text-white truncate">{nav.label}</h1>
+            <p className="text-[11px] text-slate-400 truncate hidden sm:block">{nav.description}</p>
+          </div>
+        )}
+      </div>
+
+      {isProjectTab && <WorkflowSteps />}
+
+      <div className="flex items-center gap-2 shrink-0">
+        {isProjectTab ? (
+          <>
+            <button
+              onClick={() => setDirectorModalOpen(true)}
+              title="Đạo diễn tự động: chia góc máy, diễn xuất, chữ nhấn, đạo cụ theo lời thoại"
+              className="ui-btn ui-btn-secondary text-xs px-3"
+            >
+              <Clapperboard className="w-4 h-4 text-violet-400" />
+              <span className="hidden lg:inline">Đạo diễn AI</span>
+            </button>
+            <button
+              onClick={() => setThumbnailModalOpen(true)}
+              title="Tạo ảnh bìa 1080p có chữ hoặc tải ảnh khung gốc"
+              className="ui-btn ui-btn-secondary text-xs px-3"
+            >
+              <Camera className="w-4 h-4 text-amber-400" />
+              <span className="hidden lg:inline">Ảnh bìa</span>
+            </button>
+            <button
+              onClick={() => setExportModalOpen(true)}
+              className="ui-btn text-xs px-3 bg-rose-600 hover:bg-rose-500 text-white"
+            >
+              <Video className="w-4 h-4" />
+              <span className="hidden sm:inline">Xuất video</span>
+            </button>
+          </>
+        ) : (
+          activeTab !== 'create' && (
+            <button onClick={() => setActiveTab('create')} className="ui-btn ui-btn-primary text-xs px-3">
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Tạo video mới</span>
+            </button>
+          )
+        )}
+      </div>
+    </header>
+  );
+};
