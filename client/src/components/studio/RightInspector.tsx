@@ -30,6 +30,7 @@ import { useStudioStore } from '../../store/useStudioStore';
 import { VoiceOptions } from '../common/VoiceOptions';
 import { getVoice } from '@shared/audio/voices';
 import { api } from '../../api/client';
+import { VoiceRecorder } from './VoiceRecorder';
 
 const EMOTIONS: { id: EmotionId; label: string }[] = [
   { id: 'neutral', label: 'Bình thường' },
@@ -116,6 +117,9 @@ export const RightInspector: React.FC = () => {
           target.audioHash = res.hash;
           target.audioDuration = res.duration;
           target.duration = res.duration;
+          target.wordTimings = res.wordTimings;
+          target.voiceSource = 'tts';
+          delete target.recordedText;
           if (target.startTime + res.duration + 0.3 > sc.duration) {
             sc.duration = Number((target.startTime + res.duration + 0.35).toFixed(2));
           }
@@ -521,8 +525,30 @@ export const RightInspector: React.FC = () => {
               className="w-full flex items-center justify-center gap-1.5 py-2 rounded bg-purple-600 hover:bg-purple-500 text-white font-semibold cursor-pointer disabled:opacity-50"
             >
               <Mic className="w-3.5 h-3.5" />
-              {ttsBusy ? 'Đang tạo giọng...' : 'Tạo giọng đọc cho câu này'}
+              {ttsBusy ? 'Đang tạo giọng...' : selectedDialogue.voiceSource === 'recorded' ? 'Dùng giọng máy thay giọng thu' : 'Tạo giọng đọc cho câu này'}
             </button>
+            <VoiceRecorder
+              dialogue={selectedDialogue}
+              onError={showToast}
+              onSaved={(res) => {
+                mutateProject((d) => {
+                  const sc = d.scenes[selectedSceneIndex];
+                  const x = sc?.dialogues.find((i) => i.id === selectedDialogue.id);
+                  if (!x || !sc) return;
+                  x.audioUrl = res.audioUrl;
+                  x.audioHash = res.hash;
+                  x.audioDuration = res.duration;
+                  x.duration = res.duration;
+                  x.wordTimings = res.wordTimings;
+                  x.voiceSource = 'recorded';
+                  x.recordedText = x.text;
+                  if (x.startTime + res.duration + 0.3 > sc.duration) {
+                    sc.duration = Number((x.startTime + res.duration + 0.35).toFixed(2));
+                  }
+                });
+                showToast(`Đã lưu giọng của bạn (${res.duration.toFixed(1)}s) cho câu này.`);
+              }}
+            />
           </div>
         ) : (
           /* ---------------- DEFAULT: PROJECT & SCENE PROPERTIES (matches screenshot!) ---------------- */

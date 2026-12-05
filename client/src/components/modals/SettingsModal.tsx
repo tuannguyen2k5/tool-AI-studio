@@ -9,6 +9,7 @@ export const SettingsModal: React.FC = () => {
     useStudioStore();
   const [form, setForm] = useState<AiSettings | null>(aiSettings);
   const [testing, setTesting] = useState(false);
+  const [testingTts, setTestingTts] = useState(false);
   const [loadingModels, setLoadingModels] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([
     'gemini-3.5-flash-lite',
@@ -212,6 +213,71 @@ export const SettingsModal: React.FC = () => {
               </div>
             </div>
           )}
+
+          <div className="space-y-3 p-3 rounded-xl bg-[#0b0e14] border border-slate-800">
+            <div className="font-semibold text-slate-200">Giọng đọc máy</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['edge', 'Edge TTS (miễn phí)', 'Không chính thức — chưa rõ được dùng thương mại'],
+                  ['azure', 'Azure Speech', 'Cùng bộ giọng, có giấy phép thương mại ở gói trả phí'],
+                ] as const
+              ).map(([id, title, note]) => (
+                <button
+                  key={id}
+                  onClick={() => setForm({ ...form, ttsProvider: id })}
+                  className={`text-left rounded-lg border p-2.5 cursor-pointer ${
+                    (form.ttsProvider ?? 'edge') === id ? 'border-amber-400 bg-amber-500/10' : 'border-slate-700 hover:border-slate-500'
+                  }`}
+                >
+                  <div className="font-semibold text-slate-100">{title}</div>
+                  <div className="text-slate-400 mt-0.5 leading-snug">{note}</div>
+                </button>
+              ))}
+            </div>
+            {form.ttsProvider === 'azure' && (
+              <div className="grid grid-cols-[1fr_140px] gap-2">
+                <div>
+                  <label className="text-slate-400">Azure Speech Key</label>
+                  <input
+                    type="password"
+                    value={form.azureSpeechKey ?? ''}
+                    onChange={(e) => setForm({ ...form, azureSpeechKey: e.target.value })}
+                    className="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-400">Vùng (region)</label>
+                  <input
+                    value={form.azureSpeechRegion ?? 'southeastasia'}
+                    onChange={(e) => setForm({ ...form, azureSpeechRegion: e.target.value })}
+                    className="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5"
+                  />
+                </div>
+                <button
+                  onClick={async () => {
+                    setTestingTts(true);
+                    try {
+                      await api.testTts({ azureSpeechKey: form.azureSpeechKey, azureSpeechRegion: form.azureSpeechRegion });
+                      showToast('Azure Speech hoạt động — nhớ bấm Lưu cài đặt.');
+                    } catch (err: any) {
+                      showToast(err.message);
+                    } finally {
+                      setTestingTts(false);
+                    }
+                  }}
+                  disabled={testingTts}
+                  className="col-span-2 flex items-center justify-center gap-1.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                >
+                  {testingTts && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Thử giọng Azure
+                </button>
+                <p className="col-span-2 text-slate-500 leading-snug">
+                  Tạo tài nguyên Speech trên portal.azure.com (gói Standard S0 để có quyền dùng thương mại), chép Key và Location vào đây.
+                  Giọng đã tạo bằng Edge giữ nguyên; bấm "Tạo giọng" lại để đổi sang Azure.
+                </p>
+              </div>
+            )}
+          </div>
 
           <div className="flex items-center justify-between pt-2">
             <button

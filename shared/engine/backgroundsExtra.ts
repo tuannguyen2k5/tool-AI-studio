@@ -357,7 +357,106 @@ function drawBaoTang(ctx: CanvasCtx2D, w: number, h: number, t: number, art: Art
   for (const x of [0.04, 0.28, 0.72, 0.96]) drawStyledRect(ctx, w * x - unit * 0.006, h * 0.64, unit * 0.012, h * 0.08, '#ca8a04', art, 1.5, 2);
 }
 
-export const EXTRA_BACKGROUND_IDS = ['bai_bien', 'nha_bep', 'benh_vien', 'toa_an', 'san_van_dong', 'bao_tang'] as const;
+function drawTraiQuan(ctx: CanvasCtx2D, w: number, h: number, t: number, s: Sky, art: ArtStyle) {
+  const unit = Math.min(w, h);
+  const horizon = h * 0.58;
+  sky(ctx, w, horizon, t, s);
+  // dãy núi xa
+  ctx.fillStyle = 'rgba(71, 85, 105, 0.55)';
+  ctx.beginPath();
+  ctx.moveTo(0, horizon);
+  for (let i = 0; i <= 8; i++) ctx.lineTo((w * i) / 8, horizon - h * (0.08 + 0.07 * ((i * 37) % 5) / 4));
+  ctx.lineTo(w, horizon);
+  ctx.closePath();
+  ctx.fill();
+  // bãi đất
+  ctx.fillStyle = vGrad(ctx, horizon, h, [[0, '#a16207'], [1, '#78350f']]);
+  ctx.fillRect(0, horizon, w, h - horizon);
+  // hàng rào cọc nhọn phía xa
+  for (let x = 0; x < w; x += unit * 0.03) {
+    ctx.fillStyle = '#713f12';
+    ctx.beginPath();
+    ctx.moveTo(x, horizon + h * 0.02);
+    ctx.lineTo(x + unit * 0.012, horizon - h * 0.04);
+    ctx.lineTo(x + unit * 0.024, horizon + h * 0.02);
+    ctx.fill();
+  }
+  // lều
+  const tent = (cx: number, base: number, k: number, color: string) => {
+    const tw = unit * 0.26 * k;
+    const th = unit * 0.2 * k;
+    ctx.beginPath();
+    ctx.moveTo(cx - tw / 2, base);
+    ctx.lineTo(cx, base - th);
+    ctx.lineTo(cx + tw / 2, base);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#1c1917';
+    ctx.lineWidth = Math.max(2, unit * 0.004);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, base - th);
+    ctx.lineTo(cx - tw * 0.12, base);
+    ctx.lineTo(cx + tw * 0.12, base);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fill();
+    // cờ trên đỉnh
+    ctx.beginPath();
+    ctx.moveTo(cx, base - th);
+    ctx.lineTo(cx, base - th - unit * 0.07 * k);
+    ctx.stroke();
+    const wave = Math.sin(t * 3 + cx) * unit * 0.006;
+    ctx.beginPath();
+    ctx.moveTo(cx, base - th - unit * 0.07 * k);
+    ctx.lineTo(cx + unit * 0.06 * k, base - th - unit * 0.055 * k + wave);
+    ctx.lineTo(cx, base - th - unit * 0.04 * k);
+    ctx.closePath();
+    ctx.fillStyle = '#dc2626';
+    ctx.fill();
+  };
+  tent(w * 0.14, h * 0.72, 1, '#e7e5e4');
+  tent(w * 0.86, h * 0.7, 0.9, '#d6d3d1');
+  tent(w * 0.5, h * 0.64, 0.6, '#e7e5e4');
+  tent(w * 0.32, h * 0.62, 0.45, '#d6d3d1');
+  tent(w * 0.7, h * 0.62, 0.45, '#d6d3d1');
+  // đuốc
+  for (const x of [0.3, 0.7]) {
+    const bx = w * x;
+    drawStyledRect(ctx, bx - unit * 0.006, h * 0.66, unit * 0.012, h * 0.12, '#451a03', art, 1.5, 2);
+    const f = 1 + Math.sin(t * 12 + x * 9) * 0.15;
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.35)';
+    ctx.beginPath();
+    ctx.arc(bx, h * 0.65, unit * 0.05 * f, 0, Math.PI * 2);
+    ctx.fill();
+    drawStyledEllipse(ctx, bx, h * 0.65, unit * 0.014 * f, unit * 0.026 * f, '#f97316', art, 0);
+    drawStyledEllipse(ctx, bx, h * 0.655, unit * 0.007, unit * 0.014, '#fde047', art, 0);
+  }
+  // giá binh khí
+  ctx.strokeStyle = '#57534e';
+  ctx.lineWidth = Math.max(2, unit * 0.005);
+  for (let i = 0; i < 4; i++) {
+    const x = w * 0.6 + i * unit * 0.025;
+    ctx.beginPath();
+    ctx.moveTo(x, h * 0.76);
+    ctx.lineTo(x + unit * 0.01, h * 0.6);
+    ctx.stroke();
+    fillTip(ctx, x + unit * 0.01, h * 0.6, unit * 0.012);
+  }
+}
+
+function fillTip(ctx: CanvasCtx2D, x: number, y: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 2);
+  ctx.lineTo(x + r * 0.6, y);
+  ctx.lineTo(x - r * 0.6, y);
+  ctx.closePath();
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fill();
+}
+
+export const EXTRA_BACKGROUND_IDS = ['bai_bien', 'nha_bep', 'benh_vien', 'toa_an', 'san_van_dong', 'bao_tang', 'trai_quan'] as const;
 
 /** Vẽ bối cảnh bổ sung; trả về false nếu id không thuộc nhóm này. */
 export function drawExtraBackground(
@@ -387,6 +486,9 @@ export function drawExtraBackground(
       return true;
     case 'bao_tang':
       drawBaoTang(ctx, w, h, t, art);
+      return true;
+    case 'trai_quan':
+      drawTraiQuan(ctx, w, h, t, skyColors, art);
       return true;
     default:
       return false;

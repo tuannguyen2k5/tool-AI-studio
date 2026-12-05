@@ -58,6 +58,8 @@ export const PROP_CATALOG: PropMeta[] = [
   { id: 'loa', name: 'Loa thông báo', niche: 'all', defaultSfx: 'alert' },
   { id: 'lich', name: 'Tờ lịch / Hạn chót', niche: 'all', defaultSfx: 'paper' },
   { id: 'muc_tieu', name: 'Bia mục tiêu', niche: 'all', defaultSfx: 'stamp' },
+  { id: 'ban_do_tran', name: 'Bản đồ trận đánh (nhãn = tên trận)', niche: 'history', defaultSfx: 'whoosh' },
+  { id: 'moc_thoi_gian', name: 'Dải mốc thời gian (nhãn: 1771 | 1789: Sự kiện)', niche: 'history', defaultSfx: 'ding' },
 ];
 
 export interface DrawPropOptions {

@@ -85,8 +85,10 @@ describe('Channel Evaluator & 9:16 Short Cut', () => {
     const shortProj = createShortCutFromProject(DEMO_PROJECTS[0]);
     expect(shortProj.aspectRatio).toBe('9:16');
     expect(shortProj.scenes.length).toBeGreaterThan(0);
+    // Không cắt ngang giọng đọc: mỗi câu thoại nằm trọn trong cảnh
     for (const sc of shortProj.scenes) {
-      expect(sc.duration).toBeLessThanOrEqual(5.5);
+      for (const d of sc.dialogues) expect(d.startTime + d.duration).toBeLessThanOrEqual(sc.duration + 0.01);
     }
+    expect(shortProj.scenes.at(-1)?.id).toBe('short_cta');
   });
 });

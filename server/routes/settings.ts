@@ -6,6 +6,7 @@ import {
   saveSettings,
 } from '../utils/storage.js';
 import { callLlm } from '../services/aiService.js';
+import { testAzureSpeech } from '../services/ttsService.js';
 
 export const settingsRouter = Router();
 
@@ -26,6 +27,19 @@ settingsRouter.post('/test-ai', async (req, res) => {
       geminiUseSearch: false,
     });
     res.json({ ok: true, reply: reply.text.trim() });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+settingsRouter.post('/test-tts', async (req, res) => {
+  try {
+    const current = await getSettings();
+    const key = String(req.body?.azureSpeechKey || current.azureSpeechKey || '').trim();
+    const region = String(req.body?.azureSpeechRegion || current.azureSpeechRegion || 'southeastasia').trim();
+    if (!key) return res.status(400).json({ ok: false, error: 'Chưa nhập Azure Speech Key.' });
+    const bytes = await testAzureSpeech(key, region);
+    res.json({ ok: true, bytes });
   } catch (err: any) {
     res.status(400).json({ ok: false, error: err.message });
   }

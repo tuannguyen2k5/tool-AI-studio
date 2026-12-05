@@ -25,6 +25,8 @@ import { buildChannelEvalPrompt, buildExpandScriptPrompt } from '@shared/utils/p
 import { useStudioStore } from '../../store/useStudioStore';
 import { api } from '../../api/client';
 import { PlatformCaptionsPanel } from './PlatformCaptionsPanel';
+import { FactCheckPanel } from './FactCheckPanel';
+import { ChannelVarietyPanel } from './ChannelVarietyPanel';
 
 const PLATFORM_TABS: {
   id: PlatformId;
@@ -46,14 +48,13 @@ export const ScriptAndEvalView: React.FC = () => {
     mutateProject,
     setSelectedSceneIndex,
     setActiveTab,
-    openProjectById,
     showToast,
+    setShortsModalOpen,
   } = useStudioStore();
 
   const [ttsBusy, setTtsBusy] = useState(false);
   const [aiEvalBusy, setAiEvalBusy] = useState(false);
   const [aiFeedback, setAiFeedback] = useState<string>('');
-  const [shortBusy, setShortBusy] = useState(false);
   const [expandingSceneId, setExpandingSceneId] = useState<string | null>(null);
 
   const evaluation = useMemo(() => evaluateProjectForChannels(project), [project]);
@@ -81,18 +82,8 @@ export const ScriptAndEvalView: React.FC = () => {
   };
 
   const handleCreateShortCut = async () => {
-    setShortBusy(true);
-    try {
-      await api.saveProject(project);
-      const res = await api.createShortCut(project.id);
-      await openProjectById(res.project.id);
-      setActiveTab('studio');
-      showToast(`Đã tạo bản cắt ngắn 9:16 "${res.project.title}" cho TikTok / Shorts / Reels!`);
-    } catch (err: any) {
-      showToast(err.message);
-    } finally {
-      setShortBusy(false);
-    }
+    // Mở bộ cắt Shorts: chọn đoạn hay nhất, xem trước, xuất hoặc lưu thành dự án riêng
+    setShortsModalOpen(true);
   };
 
   const handleAiDeepEval = async () => {
@@ -320,11 +311,10 @@ export const ScriptAndEvalView: React.FC = () => {
               </button>
               <button
                 onClick={handleCreateShortCut}
-                disabled={shortBusy}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 <Scissors className="w-3.5 h-3.5" />
-                {shortBusy ? 'Đang cắt...' : 'Tạo bản cắt ngắn 9:16 (TikTok/Shorts/Reels)'}
+                Cắt Shorts 9:16 từ đoạn hay nhất
               </button>
               <button
                 onClick={handleCopyExpandPrompt}
@@ -557,6 +547,9 @@ export const ScriptAndEvalView: React.FC = () => {
             const pt = PLATFORM_TABS.find((x) => x.id === platformTab) ?? PLATFORM_TABS[0];
             return renderScoreCard(pt.title, pt.icon, getPlatformEvaluation(evaluation, pt.id), pt.accent);
           })()}
+
+          <FactCheckPanel />
+          <ChannelVarietyPanel />
 
           <PlatformCaptionsPanel />
 

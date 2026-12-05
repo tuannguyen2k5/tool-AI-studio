@@ -193,6 +193,7 @@ const BG_SEMANTIC_SIGNALS: Record<string, string[]> = {
   phong_may_chu: ['máy chủ', 'server', 'lập trình', 'phần mềm', 'hệ thống mạng'],
   thanh_pho_hien_dai: ['thành phố', 'tương lai', 'đô thị', 'công nghệ cao'],
   studio_podcast: ['podcast', 'đăng ký kênh', 'theo dõi kênh', 'kết luận video', 'bình luận bên dưới'],
+  trai_quan: ['doanh trại', 'trại quân', 'đóng quân', 'hạ trại', 'nghĩa quân', 'luyện quân', 'tướng sĩ', 'quân sĩ'],
   bao_tang: ['bảo tàng', 'cổ vật', 'hiện vật', 'di vật', 'triển lãm', 'museum'],
   benh_vien: ['bệnh viện', 'bác sĩ', 'phòng khám', 'bệnh nhân', 'sức khỏe', 'y tế', 'thuốc', 'hospital'],
   toa_an: ['tòa án', 'phiên tòa', 'thẩm phán', 'xét xử', 'bị cáo', 'luật sư', 'kiện', 'court'],
@@ -215,6 +216,7 @@ const STRICT_NICHE_POOLS: Record<NicheId, string[]> = {
     'chua_co',
     'thien_nhien_nui_rung',
     'bao_tang',
+    'trai_quan',
   ],
   science: [
     'san_khau_giai_thich',

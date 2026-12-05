@@ -166,6 +166,174 @@ export const CHARACTER_PRESETS: CharacterDef[] = [
     scaleDefault: 1.0,
   },
   {
+    id: 'tuong_quan',
+    name: 'Tướng quân Đại Việt',
+    role: 'Võ tướng chỉ huy',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#e9b48f',
+    hairStyle: 'short',
+    hairColor: '#1c1917',
+    outfit: 'ao_giap',
+    outfitColor: '#b91c1c',
+    outfitAccentColor: '#facc15',
+    headwear: 'mu_tuong',
+    glasses: false,
+    beard: 'full',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 0.95,
+    voicePitch: -12,
+    scaleDefault: 1.08,
+  },
+  {
+    id: 'nu_tuong',
+    name: 'Nữ tướng',
+    role: 'Nữ tướng cầm quân',
+    niche: 'history',
+    gender: 'female',
+    skinColor: '#f3c6a5',
+    hairStyle: 'long',
+    hairColor: '#1c1917',
+    outfit: 'ao_giap',
+    outfitColor: '#7c2d12',
+    outfitAccentColor: '#facc15',
+    headwear: 'mu_tuong',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 1.0,
+    voicePitch: -2,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'linh_tay_son',
+    name: 'Lính Tây Sơn',
+    role: 'Nghĩa binh áo vải',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#e2ad86',
+    hairStyle: 'short',
+    hairColor: '#1c1917',
+    outfit: 'ao_ba_ba',
+    outfitColor: '#7f1d1d',
+    outfitAccentColor: '#dc2626',
+    headwear: 'khan_xep',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.05,
+    voicePitch: -6,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'linh_nha_thanh',
+    name: 'Lính nhà Thanh',
+    role: 'Quân xâm lược phương Bắc',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#f0c8a8',
+    hairStyle: 'bald',
+    hairColor: '#1c1917',
+    outfit: 'ao_giap',
+    outfitColor: '#1d4ed8',
+    outfitAccentColor: '#e2e8f0',
+    headwear: 'mu_thanh',
+    glasses: false,
+    beard: 'mustache',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 1.05,
+    voicePitch: -10,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'tuong_nha_thanh',
+    name: 'Tướng nhà Thanh',
+    role: 'Chỉ huy quân Thanh',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#f0c8a8',
+    hairStyle: 'bald',
+    hairColor: '#1c1917',
+    outfit: 'long_bao',
+    outfitColor: '#1e3a8a',
+    outfitAccentColor: '#fbbf24',
+    headwear: 'mu_thanh',
+    glasses: false,
+    beard: 'goatee',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 0.92,
+    voicePitch: -14,
+    scaleDefault: 1.06,
+  },
+  {
+    id: 'su_than',
+    name: 'Sứ thần',
+    role: 'Sứ giả bang giao',
+    niche: 'history',
+    gender: 'male',
+    skinColor: '#f1c2a0',
+    hairStyle: 'short',
+    hairColor: '#292524',
+    outfit: 'ao_quan',
+    outfitColor: '#15803d',
+    outfitAccentColor: '#fbbf24',
+    headwear: 'mu_su_than',
+    glasses: false,
+    beard: 'goatee',
+    cheekBlush: false,
+    voiceId: 'vi-VN-NamMinhNeural',
+    voiceRate: 0.94,
+    voicePitch: -6,
+    scaleDefault: 1.0,
+  },
+  {
+    id: 'hoang_hau',
+    name: 'Hoàng hậu / Công chúa',
+    role: 'Hoàng tộc nữ',
+    niche: 'history',
+    gender: 'female',
+    skinColor: '#f6d0b4',
+    hairStyle: 'bun_old',
+    hairColor: '#1c1917',
+    outfit: 'ao_dai_the',
+    outfitColor: '#be123c',
+    outfitAccentColor: '#facc15',
+    headwear: 'khan_vanh',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 0.96,
+    voicePitch: 2,
+    scaleDefault: 0.98,
+  },
+  {
+    id: 'dan_lang',
+    name: 'Chị dân làng',
+    role: 'Người dân thời xưa',
+    niche: 'history',
+    gender: 'female',
+    skinColor: '#ecb994',
+    hairStyle: 'long',
+    hairColor: '#1c1917',
+    outfit: 'ao_ba_ba',
+    outfitColor: '#57534e',
+    outfitAccentColor: '#44403c',
+    headwear: 'khan_vanh',
+    glasses: false,
+    beard: 'none',
+    cheekBlush: true,
+    voiceId: 'vi-VN-HoaiMyNeural',
+    voiceRate: 1.02,
+    voicePitch: 0,
+    scaleDefault: 0.96,
+  },
+  {
     id: 'mc_dan_chuyen',
     name: 'MC Dẫn chuyện',
     role: 'Host chính của kênh',
@@ -1321,6 +1489,71 @@ function drawHeadwear(
     ctx.stroke();
     drawStyledRect(ctx, -headR * 1.15, headCY - headR * 0.25, headR * 0.22, headR * 0.55, accent, artStyle, 2, 6);
     drawStyledRect(ctx, headR * 0.93, headCY - headR * 0.25, headR * 0.22, headR * 0.55, accent, artStyle, 2, 6);
+  } else if (headwear === 'mu_tuong') {
+    // Mũ trụ tướng quân: chóp nhọn, vành che tai, chỏm lông đỏ
+    ctx.beginPath();
+    ctx.moveTo(-headR * 1.08, headCY - headR * 0.55);
+    ctx.quadraticCurveTo(-headR * 1.05, headCY - headR * 1.45, 0, headCY - headR * 1.62);
+    ctx.quadraticCurveTo(headR * 1.05, headCY - headR * 1.45, headR * 1.08, headCY - headR * 0.55);
+    ctx.closePath();
+    ctx.fillStyle = '#b45309';
+    ctx.fill();
+    ctx.stroke();
+    drawStyledRect(ctx, -headR * 1.18, headCY - headR * 0.72, headR * 2.36, headR * 0.2, '#facc15', artStyle, 2, 4);
+    drawStyledRect(ctx, -headR * 0.05, headCY - headR * 1.95, headR * 0.1, headR * 0.36, '#facc15', artStyle, 1.5, 2);
+    ctx.beginPath();
+    ctx.moveTo(0, headCY - headR * 1.9);
+    ctx.quadraticCurveTo(headR * 0.55, headCY - headR * 2.35, headR * 0.35, headCY - headR * 1.6);
+    ctx.quadraticCurveTo(headR * 0.25, headCY - headR * 1.95, 0, headCY - headR * 1.9);
+    ctx.fillStyle = '#dc2626';
+    ctx.fill();
+    ctx.stroke();
+  } else if (headwear === 'mu_thanh') {
+    // Mũ nhà Thanh: vành tròn hất lên, chóp tua đỏ, nút trên đỉnh
+    ctx.beginPath();
+    ctx.ellipse(0, headCY - headR * 0.82, headR * 1.25, headR * 0.3, 0, Math.PI, 0);
+    ctx.lineTo(headR * 1.25, headCY - headR * 0.72);
+    ctx.ellipse(0, headCY - headR * 0.72, headR * 1.25, headR * 0.16, 0, 0, Math.PI);
+    ctx.closePath();
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-headR * 0.78, headCY - headR * 0.95);
+    ctx.quadraticCurveTo(0, headCY - headR * 1.75, headR * 0.78, headCY - headR * 0.95);
+    ctx.closePath();
+    ctx.fillStyle = '#dc2626';
+    ctx.fill();
+    ctx.stroke();
+    drawStyledCircle(ctx, 0, headCY - headR * 1.45, headR * 0.13, accent, artStyle, 1.5);
+  } else if (headwear === 'khan_vanh') {
+    // Khăn vấn tròn quanh đầu (phụ nữ / dân làng)
+    ctx.beginPath();
+    ctx.ellipse(0, headCY - headR * 0.78, headR * 1.08, headR * 0.42, 0, Math.PI, 0);
+    ctx.ellipse(0, headCY - headR * 0.78, headR * 1.08, headR * 0.2, 0, 0, Math.PI);
+    ctx.closePath();
+    ctx.fillStyle = accent;
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = -2; i <= 2; i++) {
+      ctx.moveTo(i * headR * 0.38 - headR * 0.15, headCY - headR * 1.08);
+      ctx.lineTo(i * headR * 0.38 + headR * 0.12, headCY - headR * 0.62);
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    ctx.stroke();
+  } else if (headwear === 'mu_su_than') {
+    // Mũ sứ thần: mũ cao có dải buông hai bên
+    drawStyledRect(ctx, -headR * 0.7, headCY - headR * 1.75, headR * 1.4, headR * 1.0, '#0f172a', artStyle, 3, 6);
+    drawStyledRect(ctx, -headR * 0.95, headCY - headR * 0.88, headR * 1.9, headR * 0.2, accent, artStyle, 2, 4);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * headR * 0.9, headCY - headR * 0.8);
+      ctx.quadraticCurveTo(side * headR * 1.35, headCY - headR * 0.2, side * headR * 1.2, headCY + headR * 0.45);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = Math.max(3, u * 0.018);
+      ctx.stroke();
+    }
   } else if (headwear === 'vong_nguyet_que') {
     ctx.strokeStyle = '#16a34a';
     ctx.lineWidth = Math.max(3, u * 0.02);

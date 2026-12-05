@@ -5,9 +5,12 @@ import type {
   ChannelProfile,
   CharacterDef,
   ExportJobState,
+  FactCheckReport,
   MovieProject,
+  WordTiming,
 } from '@shared/types';
 import type { PlatformCaptions } from '@shared/utils/platformCaptions';
+import type { VarietyReport } from '@shared/playbook/channelVariety';
 
 export interface ProjectSummary {
   id: string;
@@ -40,6 +43,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(rawText ? { rawText } : { project }),
     }),
+  factCheck: (project: MovieProject, rawText?: string) =>
+    reqJson<{ report: FactCheckReport }>('/api/ai/fact-check', {
+      method: 'POST',
+      body: JSON.stringify({ project, rawText }),
+    }),
   generateShotPlan: (project: MovieProject, rawText?: string) =>
     reqJson<{ plan: AiShotPlan; beats: number }>('/api/ai/shot-plan', {
       method: 'POST',
@@ -66,6 +74,8 @@ export const api = {
     }),
   deleteProject: (id: string) =>
     reqJson<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
+  checkVariety: (project: MovieProject) =>
+    reqJson<{ report: VarietyReport }>('/api/projects/variety', { method: 'POST', body: JSON.stringify({ project }) }),
   createShortCut: (id: string) =>
     reqJson<{ project: MovieProject }>(`/api/projects/${id}/short-cut`, { method: 'POST' }),
 
@@ -105,7 +115,7 @@ export const api = {
   getVoices: () =>
     reqJson<{ voices: { id: string; name: string; lang: string }[] }>('/api/tts/voices'),
   synthesizeText: (payload: { text: string; voiceId?: string; rate?: number; pitch?: number }) =>
-    reqJson<{ audioUrl: string; duration: number; hash: string }>('/api/tts/synthesize', {
+    reqJson<{ audioUrl: string; duration: number; hash: string; wordTimings: WordTiming[] }>('/api/tts/synthesize', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -144,6 +154,16 @@ export const api = {
       body: JSON.stringify({ prompt }),
     }),
 
+  testTts: (payload: { azureSpeechKey?: string; azureSpeechRegion?: string }) =>
+    reqJson<{ ok: boolean; bytes?: number; error?: string }>('/api/settings/test-tts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  recordVoice: (audioBase64: string, ext: string, text: string) =>
+    reqJson<{ hash: string; audioUrl: string; duration: number; wordTimings: { word: string; startSec: number; endSec: number }[] }>(
+      '/api/tts/record',
+      { method: 'POST', body: JSON.stringify({ audioBase64, ext, text }) }
+    ),
   startExport: (
     project: MovieProject,
     options: { resolution: '1080p' | '720p'; fps: 30 | 24; burnSubtitles: boolean }

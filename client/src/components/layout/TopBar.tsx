@@ -7,6 +7,7 @@ import {
   Clapperboard,
   Menu,
   Plus,
+  Scissors,
   Video,
 } from 'lucide-react';
 import { getProjectDuration } from '@shared/engine/renderFrame';
@@ -187,7 +188,7 @@ const WorkflowSteps: React.FC = () => {
 };
 
 export const TopBar: React.FC = () => {
-  const { activeTab, setActiveTab, setExportModalOpen, setThumbnailModalOpen, setMobileNavOpen, setDirectorModalOpen } =
+  const { activeTab, setActiveTab, setExportModalOpen, setThumbnailModalOpen, setMobileNavOpen, setDirectorModalOpen, setShortsModalOpen } =
     useStudioStore();
   const isProjectTab = PROJECT_TABS.includes(activeTab);
   const nav = getNavItem(activeTab);
@@ -224,6 +225,14 @@ export const TopBar: React.FC = () => {
             >
               <Clapperboard className="w-4 h-4 text-violet-400" />
               <span className="hidden lg:inline">Đạo diễn AI</span>
+            </button>
+            <button
+              onClick={() => setShortsModalOpen(true)}
+              title="Cắt 1–3 Shorts 30–60 giây từ đoạn hay nhất của video dài"
+              className="ui-btn ui-btn-secondary text-xs px-3"
+            >
+              <Scissors className="w-4 h-4 text-emerald-400" />
+              <span className="hidden lg:inline">Cắt Shorts</span>
             </button>
             <button
               onClick={() => setThumbnailModalOpen(true)}

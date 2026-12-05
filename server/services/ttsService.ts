@@ -4,7 +4,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 import type { MovieProject, WordTiming } from '../../shared/types.js';
-import { TTS_CACHE_DIR } from '../utils/storage.js';
+import os from 'node:os';
+import { getSettings, TTS_CACHE_DIR } from '../utils/storage.js';
+import { alignWordsToSegments, detectSpeechSegments, normalizeVoiceFile } from './voiceAlign.js';
 import { directProject } from '../../shared/director/autoDirector.js';
 import { VOICE_CATALOG } from '../../shared/audio/voices.js';
 
@@ -76,7 +78,12 @@ export async function synthesizeTts(params: {
   const pitch = params.pitch ?? 0;
 
   await fs.mkdir(TTS_CACHE_DIR, { recursive: true });
-  const hash = computeTtsHash(text, voiceId, rate, pitch);
+  const settings = await getSettings().catch(() => null);
+  const useAzure = settings?.ttsProvider === 'azure';
+  if (useAzure && !settings?.azureSpeechKey?.trim()) {
+    throw new Error('Đã chọn giọng Azure nhưng chưa nhập Azure Speech Key (Cài đặt AI → Giọng đọc).');
+  }
+  const hash = computeTtsHash(text, useAzure ? `azure:${voiceId}` : voiceId, rate, pitch);
   const mp3Path = path.join(TTS_CACHE_DIR, `${hash}.mp3`);
   const metaPath = path.join(TTS_CACHE_DIR, `${hash}.json`);
   const audioUrl = `/media/tts/${hash}.mp3`;
@@ -99,6 +106,14 @@ export async function synthesizeTts(params: {
     }
   } catch {
     // Cache miss -> generate
+  }
+
+  if (useAzure) {
+    return synthesizeAzure({
+      text, voiceId, rate, pitch, hash, mp3Path, metaPath, audioUrl,
+      key: settings!.azureSpeechKey!.trim(),
+      region: (settings!.azureSpeechRegion || 'southeastasia').trim(),
+    });
   }
 
   const pyScript = path.resolve(process.cwd(), 'server', 'scripts', 'edge_tts_gen.py');
@@ -172,14 +187,17 @@ export async function synthesizeTts(params: {
 export async function synthesizeProjectTts(
   project: MovieProject,
   autoFitDuration = true,
-  onProgress?: (done: number, total: number, text: string) => void
+  onProgress?: (done: number, total: number, text: string) => void,
+  /** Cắt khoảng lặng cuối cảnh (khi tạo giọng). Bước xuất video truyền false để video khớp đúng bản xem trước. */
+  trimSilence = true
 ): Promise<MovieProject & { __ttsMeta?: { totalCount: number; failedCount: number } }> {
   const cloned: MovieProject = JSON.parse(JSON.stringify(project));
   const jobs: { sceneIdx: number; dlgIdx: number }[] = [];
 
   cloned.scenes.forEach((sc, si) => {
     sc.dialogues.forEach((dlg, di) => {
-      if (dlg.text.trim()) jobs.push({ sceneIdx: si, dlgIdx: di });
+      // Giọng tự thu giữ nguyên, không tạo lại bằng giọng máy
+      if (dlg.text.trim() && !(dlg.voiceSource === 'recorded' && dlg.audioHash)) jobs.push({ sceneIdx: si, dlgIdx: di });
     });
   });
 
@@ -245,7 +263,7 @@ export async function synthesizeProjectTts(
     );
   }
 
-  if (autoFitDuration) trimSilentTails(cloned);
+  if (autoFitDuration && trimSilence) trimSilentTails(cloned);
 
   onProgress?.(jobs.length, jobs.length, 'Hoàn tất');
   // Có giọng thật → thời điểm từng chữ đã chính xác: dựng lại góc máy/chữ/đạo cụ khớp nhịp đọc
@@ -327,4 +345,86 @@ export function trimSilentTails(project: MovieProject, pad = 0.6): void {
       x.duration = Math.min(x.duration, Number((target - x.startTime).toFixed(2)));
     }
   }
+}
+
+const escapeXml = (t: string) =>
+  t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+/** SSML cho Azure Speech (cùng bộ giọng Neural với Edge TTS). */
+export function buildAzureSsml(text: string, voiceId: string, rate = 1, pitch = 0): string {
+  const lang = voiceId.split('-').slice(0, 2).join('-') || 'vi-VN';
+  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${lang}"><voice name="${escapeXml(
+    voiceId
+  )}"><prosody rate="${formatRate(rate)}" pitch="${formatPitch(pitch)}">${escapeXml(text)}</prosody></voice></speak>`;
+}
+
+async function synthesizeAzure(p: {
+  text: string; voiceId: string; rate: number; pitch: number; hash: string;
+  mp3Path: string; metaPath: string; audioUrl: string; key: string; region: string;
+}): Promise<TtsResult> {
+  const resp = await fetch(`https://${encodeURIComponent(p.region)}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: 'POST',
+    headers: {
+      'Ocp-Apim-Subscription-Key': p.key,
+      'Content-Type': 'application/ssml+xml',
+      'X-Microsoft-OutputFormat': 'audio-24khz-96kbitrate-mono-mp3',
+      'User-Agent': 'xuong-hoat-hinh',
+    },
+    body: buildAzureSsml(p.text, p.voiceId, p.rate, p.pitch),
+  });
+  if (!resp.ok) {
+    const detail = resp.status === 401 ? 'sai khóa hoặc sai vùng (region)' : resp.status === 429 ? 'vượt hạn mức' : await resp.text().catch(() => '');
+    throw new Error(`Azure Speech lỗi ${resp.status}: ${detail}`.trim());
+  }
+  const buf = Buffer.from(await resp.arrayBuffer());
+  if (buf.length <= 256) throw new Error('Azure Speech trả về file rỗng.');
+  await fs.writeFile(p.mp3Path, buf);
+  const duration = Math.max(0.4, await probeAudioDuration(p.mp3Path));
+  const segments = await detectSpeechSegments(p.mp3Path, duration).catch(() => [{ start: 0, end: duration }]);
+  const wordTimings = alignWordsToSegments(p.text, segments);
+  await fs.writeFile(p.metaPath, JSON.stringify({ duration, wordTimings }), 'utf8');
+  return { hash: p.hash, audioUrl: p.audioUrl, mp3Path: p.mp3Path, duration, wordTimings };
+}
+
+/**
+ * Lưu giọng người dùng tự thu / tải lên cho 1 câu thoại: chuẩn hoá (mp3, cắt lặng, cân âm lượng),
+ * căn thời gian từng chữ theo khoảng nói. Lưu chung thư mục cache để bước xuất video đọc như giọng TTS.
+ */
+export async function saveRecordedVoice(data: Buffer, ext: string, text: string): Promise<TtsResult> {
+  if (data.length < 1000) throw new Error('File giọng quá ngắn hoặc rỗng.');
+  await fs.mkdir(TTS_CACHE_DIR, { recursive: true });
+  const digest = crypto.createHash('sha256').update(data).update(text.trim()).digest('hex').slice(0, 24);
+  const hash = `rec_${digest}`;
+  const mp3Path = path.join(TTS_CACHE_DIR, `${hash}.mp3`);
+  const metaPath = path.join(TTS_CACHE_DIR, `${hash}.json`);
+  const safeExt = /^[a-z0-9]{2,5}$/i.test(ext) ? ext : 'bin';
+  const tmp = path.join(os.tmpdir(), `xhh-voice-${digest}.${safeExt}`);
+  await fs.writeFile(tmp, data);
+  try {
+    await normalizeVoiceFile(tmp, mp3Path);
+  } finally {
+    await fs.unlink(tmp).catch(() => {});
+  }
+  const duration = await probeAudioDuration(mp3Path);
+  if (duration < 0.3) throw new Error('Không nghe thấy tiếng nói trong file — hãy thu lại gần micro hơn.');
+  const segments = await detectSpeechSegments(mp3Path, duration).catch(() => [{ start: 0, end: duration }]);
+  const wordTimings = alignWordsToSegments(text, segments);
+  await fs.writeFile(metaPath, JSON.stringify({ duration, wordTimings }), 'utf8');
+  return { hash, audioUrl: `/media/tts/${hash}.mp3`, mp3Path, duration, wordTimings };
+}
+
+/** Kiểm tra khóa Azure Speech bằng 1 câu ngắn (không lưu cache). */
+export async function testAzureSpeech(key: string, region: string, voiceId = 'vi-VN-HoaiMyNeural'): Promise<number> {
+  const resp = await fetch(`https://${encodeURIComponent(region)}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: 'POST',
+    headers: {
+      'Ocp-Apim-Subscription-Key': key,
+      'Content-Type': 'application/ssml+xml',
+      'X-Microsoft-OutputFormat': 'audio-24khz-96kbitrate-mono-mp3',
+      'User-Agent': 'xuong-hoat-hinh',
+    },
+    body: buildAzureSsml('Xin chào.', voiceId),
+  });
+  if (!resp.ok) throw new Error(resp.status === 401 ? 'Sai khóa hoặc sai vùng (region).' : `Azure Speech lỗi ${resp.status}.`);
+  return (await resp.arrayBuffer()).byteLength;
 }

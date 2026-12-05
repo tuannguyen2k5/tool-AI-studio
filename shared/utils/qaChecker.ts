@@ -1,5 +1,6 @@
 import type { AtmosphereEffect, MovieProject, QaIssue } from '../types.js';
 import { pickNextDiverseBackground } from './backgroundDiversifier.js';
+import { factCheckQaIssues } from '../factcheck/factCheck.js';
 
 export function runProjectQa(project: MovieProject): QaIssue[] {
   const issues: QaIssue[] = [];
@@ -15,8 +16,24 @@ export function runProjectQa(project: MovieProject): QaIssue[] {
     });
   }
 
+  issues.push(...factCheckQaIssues(project));
+
   for (let sIdx = 0; sIdx < project.scenes.length; sIdx++) {
     const scene = project.scenes[sIdx];
+    for (const d of scene.dialogues) {
+      if (d.voiceSource === 'recorded' && d.recordedText !== undefined && d.recordedText.trim() !== d.text.trim()) {
+        issues.push({
+          id: `qa-voicestale-${scene.id}-${d.id}`,
+          severity: 'warning',
+          sceneId: scene.id,
+          sceneTitle: scene.title,
+          code: 'VOICE_STALE',
+          message: `Câu thoại đã sửa sau khi bạn thu giọng: “${d.text.slice(0, 60)}…”`,
+          suggestion: 'Thu lại giọng cho câu này (Studio → chọn khối lời thoại → Thu lại).',
+          autoFixable: false,
+        });
+      }
+    }
     const prevScene = sIdx > 0 ? project.scenes[sIdx - 1] : null;
     if (prevScene && prevScene.backgroundId === scene.backgroundId) {
       issues.push({

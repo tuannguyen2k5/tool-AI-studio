@@ -71,6 +71,7 @@ export const BACKGROUND_CATALOG: BackgroundMeta[] = [
   { id: 'thanh_pho_hien_dai', name: 'Thành phố tương lai', niche: 'tech', category: 'Công nghệ' },
   { id: 'studio_podcast', name: 'Studio Podcast / YouTube', niche: 'tech', category: 'Giải thích' },
   { id: 'bao_tang', name: 'Bảo tàng & Tranh cổ', niche: 'history', category: 'Lịch sử' },
+  { id: 'trai_quan', name: 'Doanh trại / Trại quân', niche: 'history', category: 'Lịch sử' },
   { id: 'benh_vien', name: 'Bệnh viện / Phòng khám', niche: 'science', category: 'Khoa học' },
   { id: 'toa_an', name: 'Phòng xử án', niche: 'story', category: 'Kể chuyện' },
   { id: 'bai_bien', name: 'Bãi biển nhiệt đới', niche: 'psychology', category: 'Thiên nhiên' },

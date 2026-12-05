@@ -397,8 +397,15 @@ function directScene(
   const props: PropClip[] = [];
   const placedProps: PlacedVisual[] = [...userProps];
   let lastPropId = '';
+  // Cảnh nhắc từ 2 năm trở lên → dùng dải mốc thời gian thay cho thẻ năm đơn
+  const sceneYears = [...new Set(beats.map((b) => b.year).filter((y): y is number => typeof y === 'number'))].sort((a, b) => a - b);
+  let timelineUsed = false;
   beats.forEach((b, i) => {
     if (!b.propId) return;
+    if (b.propId === 'moc_nam' && sceneYears.length >= 2) {
+      if (timelineUsed) return;
+      b.propId = 'moc_thoi_gian';
+    }
     if (!profile.propEveryBeat && b.type === 'explain') return;
     if (b.propId === lastPropId) return;
     const meta = PROP_CATALOG.find((p) => p.id === b.propId);
@@ -410,6 +417,10 @@ function directScene(
     if (overlaps(slot, placedProps)) return;
     let label: string | undefined;
     if (b.propId === 'moc_nam' && b.year) label = String(b.year);
+    else if (b.propId === 'moc_thoi_gian') {
+      label = sceneYears.slice(0, 5).join(' | ');
+      timelineUsed = true;
+    } else if (b.propId === 'ban_do_tran') label = scene.title.toUpperCase().slice(0, 32);
     else if (b.propId === 'bong_thoai') label = b.keyPhrase;
     let chartData: number[] | undefined;
     if (b.propId === 'bieu_do_cot' && b.percent !== undefined) {
@@ -424,7 +435,8 @@ function directScene(
       chartData,
       x: propSideX,
       y: propY,
-      scale: vertical ? 0.95 : 1.05,
+      // bản đồ / dải mốc rộng & nhiều chi tiết → to hơn chút
+      scale: (vertical ? 0.95 : 1.05) * (b.propId === 'moc_thoi_gian' || b.propId === 'ban_do_tran' ? 1.25 : 1),
       startTime: round(start),
       duration: round(end - start),
       sfx: meta.defaultSfx,

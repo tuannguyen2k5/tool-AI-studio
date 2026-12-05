@@ -1,4 +1,5 @@
-import type { AiSettings, AiShotPlan, CharacterDef, MovieProject, SourceCitation } from '../../shared/types.js';
+import type { AiSettings, AiShotPlan, CharacterDef, FactCheckReport, MovieProject, SourceCitation } from '../../shared/types.js';
+import { buildFactCheckPrompt, listFactSentences, parseFactCheck } from '../../shared/factcheck/factCheck.js';
 import {
   buildCharacterAiPrompt,
   parseCharacterFromPrompt,
@@ -265,6 +266,20 @@ export async function generateFullMovieWithAi(
 export async function generatePlatformCaptionsWithAi(project: MovieProject): Promise<PlatformCaptions> {
   const res = await callLlm(buildPlatformCaptionsPrompt(project));
   return parsePlatformCaptions(res.text);
+}
+
+/** Kiểm chứng sự kiện; video dài được chia nhóm cảnh để mỗi lần gọi không quá dài. */
+export async function factCheckWithAi(project: MovieProject): Promise<FactCheckReport> {
+  const chunks = chunkScenesForPlan(project, 60);
+  const items: FactCheckReport['items'] = [];
+  for (const ids of chunks) {
+    const part = { ...project, scenes: project.scenes.filter((s) => ids.includes(s.id)) };
+    if (listFactSentences(part).every((x) => !x.checkable)) continue;
+    const res = await callLlm(buildFactCheckPrompt(part));
+    items.push(...parseFactCheck(res.text, part).items);
+  }
+  if (items.length === 0) throw new Error('Kịch bản không có câu chứa năm/tên/con số cần kiểm chứng.');
+  return { checkedAt: new Date().toISOString(), items };
 }
 
 export async function evaluateWithAi(project: MovieProject): Promise<string> {

@@ -103,3 +103,35 @@ describe('giữ phần người dùng sửa tay', () => {
     expect(adopted).toHaveLength(0);
   });
 });
+
+describe('bộ hình lịch sử', () => {
+  it('cảnh nhắc nhiều năm dùng dải mốc thời gian, trận đánh có bản đồ', () => {
+    const p: MovieProject = JSON.parse(JSON.stringify(demo));
+    p.niche = 'history';
+    const scene = p.scenes[1] ?? p.scenes[0];
+    scene.title = 'Đại phá quân Thanh';
+    scene.duration = 20;
+    scene.props = [];
+    scene.texts = [];
+    scene.dialogues = [
+      {
+        id: 'd1',
+        characterId: scene.dialogues[0]?.characterId ?? 'narrator',
+        speakerName: 'Người kể',
+        text: 'Năm 1771, ba anh em Tây Sơn dựng cờ khởi nghĩa. Mười lăm năm sau, nghĩa quân đã làm chủ cả miền Nam. Đến năm 1789, Quang Trung hành quân thần tốc ra Bắc và đại phá quân Thanh ở Đống Đa.',
+        startTime: 0,
+        duration: 19,
+      },
+    ];
+    const out = directProject(p, { intensity: 'energetic' }).project;
+    const sc = out.scenes.find((s) => s.id === scene.id)!;
+    const ids = sc.props.map((x) => x.propId);
+    expect(ids).toContain('moc_thoi_gian');
+    expect(ids).not.toContain('moc_nam');
+    const tl = sc.props.find((x) => x.propId === 'moc_thoi_gian')!;
+    expect(tl.label).toBe('1771 | 1789');
+    expect(ids.filter((x) => x === 'moc_thoi_gian').length).toBe(1);
+    expect(sc.props.find((x) => x.propId === 'ban_do_tran')?.label).toBe('ĐẠI PHÁ QUÂN THANH');
+  });
+});
+

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  saveRecordedVoice,
   synthesizeProjectTts,
   synthesizeTts,
   VOICE_OPTIONS,
@@ -22,6 +23,21 @@ ttsRouter.post('/synthesize', async (req, res) => {
     res.json(result);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Giọng tự thu / tải lên cho 1 câu thoại: { audioBase64, ext, text }
+ttsRouter.post('/record', async (req, res) => {
+  try {
+    const { audioBase64, ext, text } = req.body ?? {};
+    if (typeof audioBase64 !== 'string' || !audioBase64) return res.status(400).json({ error: 'Thiếu file giọng.' });
+    if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'Thiếu lời thoại của câu.' });
+    const data = Buffer.from(audioBase64.replace(/^data:[^,]+,/, ''), 'base64');
+    if (data.length > 20 * 1024 * 1024) return res.status(400).json({ error: 'File giọng quá lớn (tối đa 20MB/câu).' });
+    const { mp3Path: _p, ...result } = await saveRecordedVoice(data, String(ext || 'webm'), text);
+    res.json(result);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
   }
 });
 

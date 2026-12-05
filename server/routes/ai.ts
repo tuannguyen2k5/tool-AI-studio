@@ -6,8 +6,10 @@ import {
   generateFullMovieWithAi,
   generatePlatformCaptionsWithAi,
   generateShotPlanWithAi,
+  factCheckWithAi,
 } from '../services/aiService.js';
 import { parseShotPlan } from '../../shared/director/aiShotPlan.js';
+import { parseFactCheck } from '../../shared/factcheck/factCheck.js';
 import { parsePlatformCaptions } from '../../shared/utils/platformCaptions.js';
 import { repairAndValidateProjectJson } from '../../shared/utils/promptBuilder.js';
 import { saveProject } from '../utils/storage.js';
@@ -119,6 +121,18 @@ aiRouter.post('/captions', async (req, res) => {
     }
     if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
     res.json({ captions: await generatePlatformCaptionsWithAi(project) });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+aiRouter.post('/fact-check', async (req, res) => {
+  try {
+    const { project, rawText } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    const report =
+      typeof rawText === 'string' && rawText.trim() ? parseFactCheck(rawText, project) : await factCheckWithAi(project);
+    res.json({ report });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }

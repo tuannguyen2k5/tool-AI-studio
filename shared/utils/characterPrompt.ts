@@ -97,6 +97,10 @@ const VALID_HEADWEAR: HeadwearId[] = [
   'mu_phi_hanh_gia',
   'mu_tham_tu',
   'tai_nghe',
+  'mu_tuong',
+  'mu_thanh',
+  'khan_vanh',
+  'mu_su_than',
 ];
 
 const VALID_HAIRSTYLES: HairStyleId[] = [
@@ -137,6 +141,10 @@ const HEADWEAR_LABELS: Record<HeadwearId, string> = {
   mu_phi_hanh_gia: 'Mũ phi hành gia',
   mu_tham_tu: 'Mũ thám tử',
   tai_nghe: 'Tai nghe Tech',
+  mu_tuong: 'Mũ trụ tướng quân (có chỏm lông)',
+  mu_thanh: 'Mũ quan/lính nhà Thanh (chỏm đỏ)',
+  khan_vanh: 'Khăn vấn / khăn vành phụ nữ',
+  mu_su_than: 'Mũ sứ thần',
 };
 
 const HAIRSTYLE_LABELS: Record<HairStyleId, string> = {
@@ -309,6 +317,10 @@ function detectHeadwear(text: string): HeadwearId | undefined {
   if (/mu_vua|bình thiên|vương miện|mũ vua/.test(l)) return 'mu_vua';
   if (/mu_quan|cánh chuồn|mũ quan/.test(l)) return 'mu_quan';
   if (/khan_xep|khăn xếp|khăn đóng/.test(l)) return 'khan_xep';
+  if (/mu_tuong|mũ trụ|tướng quân|mũ tướng/.test(l)) return 'mu_tuong';
+  if (/mu_thanh|nhà thanh|mãn thanh|quân thanh/.test(l)) return 'mu_thanh';
+  if (/khan_vanh|khăn vành|khăn vấn|khăn mỏ quạ/.test(l)) return 'khan_vanh';
+  if (/mu_su_than|sứ thần|sứ giả/.test(l)) return 'mu_su_than';
   if (/mu_linh|mũ lính|mũ sắt/.test(l)) return 'mu_linh';
   if (/vong_nguyet_que|nguyệt quế/.test(l)) return 'vong_nguyet_que';
   if (/mu_phi_hanh_gia|phi hành gia|mũ bảo hộ vũ trụ/.test(l)) return 'mu_phi_hanh_gia';

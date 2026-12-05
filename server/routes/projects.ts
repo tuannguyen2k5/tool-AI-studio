@@ -6,6 +6,7 @@ import {
   saveProject,
 } from '../utils/storage.js';
 import { createShortCutFromProject } from '../../shared/utils/channelEvaluator.js';
+import { analyzeChannelVariety } from '../../shared/playbook/channelVariety.js';
 
 export const projectsRouter = Router();
 
@@ -13,6 +14,24 @@ projectsRouter.get('/', async (_req, res) => {
   try {
     const items = await listProjects();
     res.json({ projects: items });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/** So video đang làm (gửi lên, có thể chưa lưu) với các video khác của kênh. */
+projectsRouter.post('/variety', async (req, res) => {
+  try {
+    const project = req.body?.project;
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dự án để so sánh.' });
+    const summaries = await listProjects();
+    const others = [];
+    for (const s of summaries) {
+      if (s.id === project.id) continue;
+      const p = await getProject(s.id);
+      if (p) others.push(p);
+    }
+    res.json({ report: analyzeChannelVariety(project, others) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

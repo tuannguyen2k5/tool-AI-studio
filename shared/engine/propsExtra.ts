@@ -44,7 +44,40 @@ export const EXTRA_PROP_IDS = [
   'can_cong_ly', 'dong_ho_cat', 'gio_rau', 'guom_giao', 'la_ban', 'thuyen_go', 'chia_khoa', 'cup_vo_dich',
   'ngoi_sao', 'bong_thoai', 'dong_ho',
   'dia_cau', 'sach_mo', 'ten_lua', 'kim_cuong', 'ngoi_nha', 'loa', 'lich', 'muc_tieu',
+  'ban_do_tran', 'moc_thoi_gian',
 ] as const;
+
+const easeOut = (x: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+
+function quadPoint(p0: [number, number], c: [number, number], p1: [number, number], t: number): [number, number] {
+  const u = 1 - t;
+  return [u * u * p0[0] + 2 * u * t * c[0] + t * t * p1[0], u * u * p0[1] + 2 * u * t * c[1] + t * t * p1[1]];
+}
+
+/** Mũi tên hành quân mọc dần theo k (0..1) dọc đường cong. */
+function armyArrow(ctx: CanvasCtx2D, p0: [number, number], c: [number, number], p1: [number, number], k: number, color: string, w: number) {
+  if (k <= 0.01) return;
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= 24; i++) pts.push(quadPoint(p0, c, p1, (i / 24) * k));
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = w;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  const [tx, ty] = pts[pts.length - 1];
+  const [bx, by] = pts[pts.length - 2];
+  const a = Math.atan2(ty - by, tx - bx);
+  const L = w * 2.2;
+  ctx.beginPath();
+  ctx.moveTo(tx + Math.cos(a) * L * 0.6, ty + Math.sin(a) * L * 0.6);
+  ctx.lineTo(tx + Math.cos(a + 2.4) * L, ty + Math.sin(a + 2.4) * L);
+  ctx.lineTo(tx + Math.cos(a - 2.4) * L, ty + Math.sin(a - 2.4) * L);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
 
 /** Vẽ đạo cụ; trả về false nếu id không thuộc nhóm này. */
 export function drawExtraProp(
@@ -412,6 +445,114 @@ export function drawExtraProp(
       ctx.lineTo(ax + s * 0.26, ay - s * 0.26);
       strokePath(ctx, '#78350f', lw * 1.1);
       fillPoly(ctx, [[ax + s * 0.26, ay - s * 0.26], [ax + s * 0.33, ay - s * 0.22], [ax + s * 0.3, ay - s * 0.3], [ax + s * 0.22, ay - s * 0.33]], '#22c55e', stroke, 1.5);
+      return true;
+    }
+    case 'ban_do_tran': {
+      // Bản đồ trận đánh: quân ta (đỏ) tiến theo mũi tên, quân địch (xanh) ở đồn rồi tan vỡ
+      const k = easeOut(progress * 1.35);
+      drawStyledRect(ctx, -s * 0.46, -s * 0.33, s * 0.92, s * 0.66, '#f3e2bd', art, lw, 6);
+      // sông
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.46, -s * 0.05);
+      ctx.bezierCurveTo(-s * 0.2, -s * 0.2, -s * 0.05, s * 0.25, s * 0.12, s * 0.33);
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = Math.max(3, s * 0.03);
+      ctx.stroke();
+      // núi
+      for (const [mx, my, ms] of [[0.3, -0.17, 1], [0.38, -0.14, 0.8], [-0.36, 0.25, 0.9]] as const) {
+        fillPoly(ctx, [[s * (mx - 0.06 * ms), s * my], [s * mx, s * (my - 0.1 * ms)], [s * (mx + 0.06 * ms), s * my]], '#a8a29e', stroke, lw * 0.6);
+      }
+      // đồn địch
+      const fx = s * 0.24;
+      const fy = s * 0.02;
+      drawStyledRect(ctx, fx - s * 0.07, fy - s * 0.06, s * 0.14, s * 0.12, '#cbd5e1', art, lw * 0.8, 2);
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - s * 0.06);
+      ctx.lineTo(fx, fy - s * 0.16);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = Math.max(1.5, s * 0.01);
+      ctx.stroke();
+      fillPoly(ctx, [[fx, fy - s * 0.16], [fx + s * 0.07, fy - s * 0.135], [fx, fy - s * 0.11]], '#2563eb', stroke, 1);
+      // quân địch: tan & lùi về phải khi quân ta tới
+      const rout = Math.max(0, (k - 0.75) / 0.25);
+      ctx.save();
+      ctx.globalAlpha *= 1 - rout * 0.75;
+      for (let i = 0; i < 4; i++) {
+        const ux = fx + s * (-0.01 + (i % 2) * 0.065) + rout * s * 0.07;
+        const uy = fy + s * (0.1 + Math.floor(i / 2) * 0.06) - (i % 2) * s * 0.02;
+        drawStyledRect(ctx, ux - s * 0.025, uy - s * 0.016, s * 0.05, s * 0.032, '#2563eb', art, 1.2, 2);
+      }
+      ctx.restore();
+      // mũi tên quân ta
+      const aw = Math.max(3, s * 0.028);
+      armyArrow(ctx, [-s * 0.4, -s * 0.24], [-s * 0.05, -s * 0.3], [fx - s * 0.08, fy - s * 0.04], k, '#dc2626', aw);
+      armyArrow(ctx, [-s * 0.4, s * 0.12], [-s * 0.1, s * 0.3], [fx - s * 0.06, fy + s * 0.07], Math.max(0, k - 0.08), '#dc2626', aw);
+      armyArrow(ctx, [-s * 0.1, s * 0.3], [s * 0.15, s * 0.32], [fx, fy + s * 0.1], Math.max(0, k - 0.18), '#b91c1c', aw * 0.8);
+      // giao tranh
+      if (k > 0.9) {
+        ctx.save();
+        ctx.translate(fx - s * 0.02, fy);
+        const pop = Math.min(1, (k - 0.9) / 0.1);
+        ctx.scale(pop, pop);
+        star(ctx, s * 0.08, 0.45, '#fde047', '#f97316', 1.5);
+        ctx.restore();
+      }
+      if (label) {
+        drawStyledRect(ctx, -s * 0.3, -s * 0.42, s * 0.6, s * 0.1, '#7f1d1d', art, lw * 0.7, 4);
+        let px = s * 0.055;
+        ctx.font = getFontString(px, '800', art);
+        const tw = ctx.measureText(label).width;
+        if (tw > s * 0.56) px = (px * s * 0.56) / tw;
+        centeredText(ctx, label, 0, -s * 0.37, px, '#fef3c7', art);
+      }
+      return true;
+    }
+    case 'moc_thoi_gian': {
+      // Dải mốc thời gian: nhãn "1771: Khởi nghĩa | 1786 | 1789: Đại phá quân Thanh"
+      const raw = (label || '1771 | 1786 | 1788 | 1789').split(/[|;\n]+/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+      const marks = raw.map((r) => {
+        const m = r.match(/^([^:]+?)\s*:\s*(.+)$/);
+        return m ? { year: m[1].trim(), desc: m[2].trim() } : { year: r, desc: '' };
+      });
+      const n = marks.length;
+      const x0 = -s * 0.38;
+      const x1 = s * 0.38;
+      const xs = marks.map((_, i) => (n === 1 ? 0 : x0 + ((x1 - x0) * i) / (n - 1)));
+      const k = easeOut(progress * 1.1);
+      drawStyledRect(ctx, -s * 0.5, -s * 0.18, s * 1, s * 0.36, '#f8fafc', art, lw * 0.7, 10);
+      const head = x0 + (x1 - x0) * k;
+      ctx.beginPath();
+      ctx.moveTo(x0, 0);
+      ctx.lineTo(x1, 0);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = Math.max(3, s * 0.02);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x0, 0);
+      ctx.lineTo(head, 0);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = Math.max(4, s * 0.026);
+      ctx.stroke();
+      const slot = n > 1 ? (x1 - x0) / (n - 1) : s * 0.8;
+      marks.forEach((m, i) => {
+        const on = head >= xs[i] - 1;
+        drawStyledCircle(ctx, xs[i], 0, s * (on ? 0.035 : 0.025), on ? '#f59e0b' : '#e2e8f0', art, lw * 0.6);
+        let px = s * (on ? 0.07 : 0.06);
+        ctx.font = getFontString(px, '800', art);
+        const tw = ctx.measureText(m.year).width;
+        const maxW = Math.min(slot * 0.92, s * 0.2);
+        if (tw > maxW) px = (px * maxW) / tw;
+        centeredText(ctx, m.year, xs[i], -s * 0.09, px, on ? '#b45309' : '#64748b', art);
+        if (m.desc && on) {
+          let dp = s * 0.042;
+          ctx.font = getFontString(dp, 'bold', art);
+          const dw = ctx.measureText(m.desc).width;
+          if (dw > slot * 0.95) dp = Math.max(s * 0.026, (dp * slot * 0.95) / dw);
+          centeredText(ctx, m.desc, xs[i], s * 0.09, dp, '#0f172a', art, slot * 1.05);
+        }
+      });
+      drawStyledCircle(ctx, head, 0, s * 0.045, '#dc2626', art, lw * 0.7);
       return true;
     }
     default:

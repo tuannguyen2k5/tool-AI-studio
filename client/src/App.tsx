@@ -18,6 +18,7 @@ import { QaModal } from './components/modals/QaModal';
 import { ThumbnailModal } from './components/modals/ThumbnailModal';
 import { HelpModal } from './components/modals/HelpModal';
 import { DirectorModal } from './components/modals/DirectorModal';
+import { ShortsModal } from './components/modals/ShortsModal';
 
 export const App: React.FC = () => {
   const { activeTab, initLoad, toastMessage, sidebarCollapsed, mobileNavOpen, setMobileNavOpen } =
@@ -71,6 +72,7 @@ export const App: React.FC = () => {
       <ThumbnailModal />
       <HelpModal />
       <DirectorModal />
+      <ShortsModal />
 
       {toastMessage && (
         <div

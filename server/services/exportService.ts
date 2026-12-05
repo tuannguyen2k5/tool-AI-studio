@@ -156,7 +156,7 @@ class ExportManager {
     let project = JSON.parse(JSON.stringify(rawProject)) as MovieProject;
     if (includeAudio) {
       try {
-        project = await synthesizeProjectTts(project, true);
+        project = await synthesizeProjectTts(project, true, undefined, false);
       } catch {
         // Fallback: keep existing cached/estimated durations if TTS service fails
       }

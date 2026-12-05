@@ -86,6 +86,7 @@ const PROP_KEYWORDS: { propId: string; phrases: string[] }[] = [
   { propId: 'tien_dong', phrases: ['tiền đồng', 'đồng xu', 'coin'] },
   { propId: 'chieu_chi', phrases: ['chiếu chỉ', 'sắc lệnh', 'ban hành', 'decree'] },
   { propId: 'an_trien', phrases: ['ấn triện', 'con dấu', 'ngọc tỷ', 'seal'] },
+  { propId: 'ban_do_tran', phrases: ['trận đánh', 'trận chiến', 'hành quân', 'tiến quân', 'đánh úp', 'bao vây', 'đại phá', 'tập kích', 'chiến dịch'] },
   { propId: 'luat_phap', phrases: ['luật', 'sử sách', 'sử ký', 'law'] },
   { propId: 'sach_mo', phrases: ['cuốn sách', 'đọc sách', 'ghi chép', 'bài học', 'kiến thức', 'sách', 'book'] },
   { propId: 'muc_tieu', phrases: ['mục tiêu', 'đích đến', 'nhắm tới', 'trúng đích', 'target', 'goal'] },

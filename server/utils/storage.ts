@@ -11,6 +11,26 @@ export const PROJECTS_DIR = path.join(DATA_DIR, 'projects');
 export const TTS_CACHE_DIR = path.join(DATA_DIR, 'tts-cache');
 export const EXPORTS_DIR = path.join(DATA_DIR, 'exports');
 export const CHARACTERS_FILE = path.join(DATA_DIR, 'characters.json');
+/** Danh sách id nhân vật mẫu đã từng đưa vào thư viện (để thêm nhân vật mẫu mới mà không hồi sinh nhân vật bạn đã xóa) */
+const SEEN_PRESETS_FILE = path.join(DATA_DIR, 'characters-seen-presets.json');
+/** Nhân vật mẫu thêm sau bản đầu tiên — thư viện cũ chưa có */
+const LATER_PRESET_IDS = ['tuong_quan', 'nu_tuong', 'linh_tay_son', 'linh_nha_thanh', 'tuong_nha_thanh', 'su_than', 'hoang_hau', 'dan_lang'];
+
+async function mergeNewCharacterPresets(): Promise<void> {
+  let seen: string[];
+  try {
+    seen = JSON.parse(await fs.readFile(SEEN_PRESETS_FILE, 'utf8'));
+  } catch {
+    seen = CHARACTER_PRESETS.map((c) => c.id).filter((id) => !LATER_PRESET_IDS.includes(id));
+  }
+  const fresh = CHARACTER_PRESETS.filter((c) => !seen.includes(c.id));
+  if (fresh.length > 0) {
+    const current: CharacterDef[] = JSON.parse(await fs.readFile(CHARACTERS_FILE, 'utf8'));
+    const add = fresh.filter((c) => !current.some((x) => x.id === c.id));
+    if (add.length > 0) await fs.writeFile(CHARACTERS_FILE, JSON.stringify([...current, ...add], null, 2), 'utf8');
+  }
+  await fs.writeFile(SEEN_PRESETS_FILE, JSON.stringify(CHARACTER_PRESETS.map((c) => c.id)), 'utf8');
+}
 export const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 export const CHANNEL_PROFILE_FILE = path.join(DATA_DIR, 'channel-profile.json');
 
@@ -24,6 +44,9 @@ export const DEFAULT_SETTINGS: AiSettings = {
   openaiApiKey: '',
   openaiBaseUrl: 'https://api.openai.com/v1',
   openaiModel: 'gpt-4o-mini',
+  ttsProvider: 'edge',
+  azureSpeechKey: '',
+  azureSpeechRegion: 'southeastasia',
 };
 
 export const DEFAULT_CHANNEL_PROFILE: ChannelProfile = {
@@ -61,6 +84,7 @@ export async function ensureDataDirs(): Promise<void> {
   } catch {
     await fs.writeFile(CHARACTERS_FILE, JSON.stringify(CHARACTER_PRESETS, null, 2), 'utf8');
   }
+  await mergeNewCharacterPresets();
 
   // Seed settings
   try {

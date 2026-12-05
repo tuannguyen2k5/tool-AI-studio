@@ -1,3 +1,4 @@
+import { buildShortProject, suggestShortClips } from '../shorts/shortsCutter.js';
 import type {
   ChannelEvaluation,
   ChannelImprovement,
@@ -597,62 +598,17 @@ export function evaluateProjectForChannels(project: MovieProject): ChannelEvalua
 }
 
 /**
- * Generates a punchy 9:16 TikTok/Shorts cut from a longer 16:9 YouTube project.
+ * Bản cắt Shorts 9:16 từ video dài: lấy đoạn hay nhất do shortsCutter chọn (cắt theo ranh giới cảnh,
+ * không cắt ngang giọng đọc), thêm tiêu đề móc & màn kết mời xem bản đầy đủ.
  */
 export function createShortCutFromProject(project: MovieProject): MovieProject {
-  const cloned: MovieProject = JSON.parse(JSON.stringify(project));
-  cloned.id = `${project.id}-short-${Date.now().toString(36)}`;
-  cloned.title = `${project.title} (Bản Short 9:16)`;
-  cloned.aspectRatio = '9:16';
-  cloned.updatedAt = new Date().toISOString();
-
-  // Keep hook (scene 0) + up to 5 highest-density scenes + final cliffhanger/CTA
-  const sourceScenes = project.scenes;
-  let selected: Scene[] = [];
-  if (sourceScenes.length <= 7) {
-    selected = sourceScenes.map((s) => JSON.parse(JSON.stringify(s)));
-  } else {
-    const middle = sourceScenes.slice(1, -1);
-    const scoredMiddle = middle
-      .map((s, idx) => ({
-        s,
-        idx,
-        score: s.props.length * 2 + s.texts.length * 2 + s.dialogues.length,
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 5)
-      .sort((a, b) => a.idx - b.idx)
-      .map((x) => x.s);
-
-    selected = [
-      JSON.parse(JSON.stringify(sourceScenes[0])),
-      ...scoredMiddle.map((s) => JSON.parse(JSON.stringify(s))),
-      JSON.parse(JSON.stringify(sourceScenes[sourceScenes.length - 1])),
-    ];
-  }
-
-  // Tighten pacing for 9:16 Shorts/TikTok
-  for (const sc of selected) {
-    sc.duration = Math.max(2.5, Math.min(5.5, sc.duration));
-    for (const tc of sc.texts) {
-      tc.x = 0.5;
-      if (tc.y > 0.72) tc.y = 0.22;
-    }
-    if (sc.actors.length > 2) {
-      sc.actors = sc.actors.slice(0, 2);
-    }
-    if (sc.actors.length === 2) {
-      sc.actors[0].x = 0.3;
-      sc.actors[1].x = 0.7;
-    } else if (sc.actors.length === 1) {
-      sc.actors[0].x = 0.5;
-    }
-  }
-
-  cloned.scenes = selected;
-  cloned.chapters = [{ id: 'ch-short', title: 'Bản cắt ngắn TikTok / Shorts' }];
-  cloned.scenes.forEach((s) => (s.chapterId = 'ch-short'));
-  return cloned;
+  const clip = suggestShortClips(project, { maxClips: 1 })[0];
+  const out = clip
+    ? buildShortProject(project, clip, 1)
+    : autoReframeProjectForAspect(JSON.parse(JSON.stringify(project)), '9:16');
+  out.id = `${project.id}-short-${Date.now().toString(36)}`;
+  out.updatedAt = new Date().toISOString();
+  return out;
 }
 
 function splitTextInHalf(text: string): [string, string] {

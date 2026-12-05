@@ -106,7 +106,11 @@ export type HeadwearId =
   | 'vong_nguyet_que'
   | 'mu_phi_hanh_gia'
   | 'mu_tham_tu'
-  | 'tai_nghe';
+  | 'tai_nghe'
+  | 'mu_tuong'
+  | 'mu_thanh'
+  | 'khan_vanh'
+  | 'mu_su_than';
 
 export type HairStyleId =
   | 'short'
@@ -187,6 +191,10 @@ export interface DialogueClip {
   audioUrl?: string;
   audioDuration?: number;
   wordTimings?: WordTiming[];
+  /** 'recorded' = giọng người dùng tự thu/tải lên — không bị tạo lại bằng TTS */
+  voiceSource?: 'tts' | 'recorded';
+  /** Lời thoại lúc thu âm (để cảnh báo khi lời đã sửa mà chưa thu lại) */
+  recordedText?: string;
 }
 
 export interface ActionClip {
@@ -272,6 +280,26 @@ export interface Chapter {
   summary?: string;
 }
 
+export type FactVerdict = 'ok' | 'doubtful' | 'wrong' | 'unverifiable';
+export interface FactCheckItem {
+  ref: string;
+  sceneId: string;
+  dialogueId: string;
+  /** Khóa đầu câu để biết câu đã bị sửa sau lần kiểm */
+  key: string;
+  text: string;
+  verdict: FactVerdict;
+  note: string;
+  correction: string;
+  source: string;
+  /** Người dùng đã xử lý (sửa / xác nhận) */
+  resolved?: boolean;
+}
+export interface FactCheckReport {
+  checkedAt: string;
+  items: FactCheckItem[];
+}
+
 export interface SourceCitation {
   title: string;
   url?: string;
@@ -339,6 +367,8 @@ export interface MovieProject {
   brand?: BrandKit;
   /** Caption riêng từng nền tảng do AI viết (xem shared/utils/platformCaptions.ts) */
   platformCaptions?: import('./utils/platformCaptions.js').PlatformCaptions;
+  /** Kết quả kiểm chứng sự kiện gần nhất (shared/factcheck/factCheck.ts) */
+  factCheck?: FactCheckReport;
   updatedAt: string;
   notes: string;
   sources: SourceCitation[];
@@ -360,7 +390,10 @@ export interface QaIssue {
     | 'STATIC_LONG_SCENE'
     | 'REPETITIVE_BACKGROUND'
     | 'EMPTY_SCENE'
-    | 'MISSING_SOURCES';
+    | 'MISSING_SOURCES'
+    | 'FACT_UNCHECKED'
+    | 'FACT_DISPUTED'
+    | 'VOICE_STALE';
   message: string;
   suggestion: string;
   autoFixable: boolean;
@@ -566,6 +599,10 @@ export interface AiSettings {
   openaiApiKey: string;
   openaiBaseUrl: string;
   openaiModel: string;
+  /** Giọng máy: edge = Edge TTS miễn phí (không chính thức); azure = Azure Speech (có giấy phép dùng thương mại ở gói trả phí) */
+  ttsProvider?: 'edge' | 'azure';
+  azureSpeechKey?: string;
+  azureSpeechRegion?: string;
 }
 
 export interface ExportJobState {

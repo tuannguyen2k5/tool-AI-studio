@@ -18,11 +18,11 @@ const ASPECT_LABEL: Record<string, string> = {
   '9:16': 'Dọc 9:16 · Shorts / TikTok / Reels',
 };
 
-function isRunningJob(job: ExportJobState): boolean {
+export function isRunningJob(job: ExportJobState): boolean {
   return ['queued', 'preparing_audio', 'rendering', 'encoding'].includes(job.status);
 }
 
-const JobCard: React.FC<{ job: ExportJobState }> = ({ job }) => {
+export const JobCard: React.FC<{ job: ExportJobState }> = ({ job }) => {
   const running = isRunningJob(job);
   return (
     <div className="p-3.5 rounded-xl bg-[#0b0e14] border border-slate-800 space-y-2">

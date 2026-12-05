@@ -417,6 +417,10 @@ export const CharacterStudioView: React.FC = () => {
                 <option value="tai_nghe">Tai nghe Tech</option>
                 <option value="vong_nguyet_que">Vòng nguyệt quế</option>
                 <option value="mu_phi_hanh_gia">Mũ phi hành gia</option>
+                <option value="mu_tuong">Mũ trụ tướng quân</option>
+                <option value="mu_thanh">Mũ nhà Thanh</option>
+                <option value="khan_vanh">Khăn vấn / khăn vành</option>
+                <option value="mu_su_than">Mũ sứ thần</option>
               </select>
             </div>
           </div>
