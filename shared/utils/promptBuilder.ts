@@ -20,6 +20,8 @@ export interface ScriptPromptOptions {
   notes?: string;
   /** Đạo diễn tự động sau khi AI viết xong ('off' = tắt) */
   director?: DirectorIntensity | 'off';
+  /** Cho AI đọc kịch bản & lập kế hoạch góc máy trước khi dựng (tốn thêm 1–vài lượt gọi AI). Mặc định bật. */
+  directorAi?: boolean;
 }
 
 const DENSITY_SPEC: Record<
@@ -96,7 +98,7 @@ DANH SÁCH ID HỢP LỆ (CHỈ DÙNG CÁC ID SAU):
 - atmosphere hợp lệ: ${VALID_ATMOSPHERE_IDS.join(', ')}
 - propId: ${VALID_PROP_IDS.join(', ')}
 - emotion: neutral, happy, surprised, angry, sad, thinking, worried, smug
-- animation: idle, talk, walk, wave, point, think, shock, celebrate, bow, run
+- animation: idle, talk, walk, wave, point, think, shock, celebrate, bow, run, jump, clap, shrug, dance, nod, facepalm
 - sfx: none, pop, whoosh, coin, stamp, drum, ding, alert, paper
 
 CẤU TRÚC JSON BẮT BUỘC:
@@ -195,7 +197,7 @@ ${params.previousSummary ? `- Mạch trước đó: ${params.previousSummary}` :
 - Toàn bộ backgroundId hợp lệ: ${VALID_BG_IDS.join(', ')}
 - propId hợp lệ: ${VALID_PROP_IDS.join(', ')}
 - emotion: neutral, happy, surprised, angry, sad, thinking, worried, smug
-- animation: idle, talk, walk, wave, point, think, shock, celebrate, bow, run
+- animation: idle, talk, walk, wave, point, think, shock, celebrate, bow, run, jump, clap, shrug, dance, nod, facepalm
 - Ngôn ngữ: ${params.language === 'vi' ? 'Tiếng Việt' : 'English'}
 
 Trả về JSON thuần dạng:

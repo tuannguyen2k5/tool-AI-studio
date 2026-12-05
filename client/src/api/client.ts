@@ -1,5 +1,6 @@
 import type {
   AiSettings,
+  AiShotPlan,
   BatchItem,
   ChannelProfile,
   CharacterDef,
@@ -38,6 +39,11 @@ export const api = {
     reqJson<{ captions: PlatformCaptions }>('/api/ai/captions', {
       method: 'POST',
       body: JSON.stringify(rawText ? { rawText } : { project }),
+    }),
+  generateShotPlan: (project: MovieProject, rawText?: string) =>
+    reqJson<{ plan: AiShotPlan; beats: number }>('/api/ai/shot-plan', {
+      method: 'POST',
+      body: JSON.stringify({ project, rawText }),
     }),
   listBatch: () => reqJson<BatchState>('/api/batch'),
   addBatch: (items: Partial<BatchItem>[], autoStart: boolean) =>

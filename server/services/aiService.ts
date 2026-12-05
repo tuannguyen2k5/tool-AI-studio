@@ -1,4 +1,4 @@
-import type { AiSettings, CharacterDef, MovieProject, SourceCitation } from '../../shared/types.js';
+import type { AiSettings, AiShotPlan, CharacterDef, MovieProject, SourceCitation } from '../../shared/types.js';
 import {
   buildCharacterAiPrompt,
   parseCharacterFromPrompt,
@@ -14,15 +14,48 @@ import {
 } from '../../shared/utils/promptBuilder.js';
 import { getSettings } from '../utils/storage.js';
 import { directProject } from '../../shared/director/autoDirector.js';
+import { buildShotPlanPrompt, chunkScenesForPlan, parseShotPlan } from '../../shared/director/aiShotPlan.js';
 import {
   buildPlatformCaptionsPrompt,
   parsePlatformCaptions,
   type PlatformCaptions,
 } from '../../shared/utils/platformCaptions.js';
 
-function applyDirector(project: MovieProject, opts: ScriptPromptOptions): MovieProject {
+async function applyDirector(
+  project: MovieProject,
+  opts: ScriptPromptOptions,
+  onProgress?: (step: string, percent: number) => void
+): Promise<MovieProject> {
   if (opts.director === 'off') return project;
-  return directProject(project, { intensity: opts.director ?? (opts.aspectRatio === '9:16' ? 'energetic' : 'balanced') }).project;
+  let base = project;
+  if (opts.directorAi !== false) {
+    try {
+      onProgress?.('AI đang đọc kịch bản & lập kế hoạch góc máy từng câu...', 92);
+      const plan = await generateShotPlanWithAi(project);
+      base = { ...project, director: { enabled: true, intensity: 'balanced', ...(project.director ?? {}), aiPlan: plan } };
+    } catch (err: any) {
+      // Không chặn cả quy trình: thiếu kế hoạch AI thì Đạo diễn dùng quy tắc
+      console.warn('Kế hoạch góc máy AI lỗi, dùng quy tắc:', err?.message);
+    }
+  }
+  return directProject(base, { intensity: opts.director ?? (opts.aspectRatio === '9:16' ? 'energetic' : 'balanced') }).project;
+}
+
+/** AI đọc kịch bản và đề xuất góc máy / đạo cụ / chữ / diễn xuất cho từng câu (chia nhóm cảnh nếu dài). */
+export async function generateShotPlanWithAi(
+  project: MovieProject,
+  onProgress?: (done: number, total: number) => void
+): Promise<AiShotPlan> {
+  const chunks = chunkScenesForPlan(project);
+  if (chunks.length === 0) throw new Error('Phim chưa có lời thoại để lập kế hoạch.');
+  let plan: AiShotPlan | undefined;
+  for (let i = 0; i < chunks.length; i++) {
+    onProgress?.(i, chunks.length);
+    const res = await callLlm(buildShotPlanPrompt(project, chunks[i]));
+    plan = parseShotPlan(res.text, project, plan);
+  }
+  onProgress?.(chunks.length, chunks.length);
+  return plan!;
 }
 
 interface LlmCallResult {
@@ -151,7 +184,7 @@ export async function generateFullMovieWithAi(
       parsed.project.sources = [...parsed.project.sources, ...res.sources];
     }
     onProgress?.('Đạo diễn tự động đang chia góc máy, dàn dựng diễn xuất & đạo cụ...', 90);
-    const directed = applyDirector(parsed.project, opts);
+    const directed = await applyDirector(parsed.project, opts, onProgress);
     onProgress?.('Hoàn tất kịch bản!', 100);
     return directed;
   }
@@ -224,7 +257,7 @@ export async function generateFullMovieWithAi(
   if (!validated.ok) throw new Error(validated.error);
 
   onProgress?.('Đạo diễn tự động đang dàn dựng toàn bộ các chương...', 97);
-  const directed = applyDirector(validated.project, opts);
+  const directed = await applyDirector(validated.project, opts, onProgress);
   onProgress?.('Hoàn tất toàn bộ các chương!', 100);
   return directed;
 }

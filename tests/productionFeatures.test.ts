@@ -103,3 +103,67 @@ describe('nhạc nền mới', () => {
     }
   });
 });
+
+describe('phân cảnh AI', () => {
+  it('đọc JSON AI, bỏ id sai và áp vào Đạo diễn', async () => {
+    const { parseShotPlan, applyShotPlanToAnalysis, buildShotPlanPrompt } = await import('../shared/director/aiShotPlan');
+    const { analyzeScene } = await import('../shared/director/scriptAnalyzer');
+    const scene = demo.scenes.find((s) => analyzeScene(s, 0).beats.length >= 2)!;
+    const idx = demo.scenes.indexOf(scene);
+    expect(buildShotPlanPrompt(demo)).toContain(scene.id);
+    const raw = `\`\`\`json
+{"scenes":[{"sceneId":"${scene.id}","beats":[
+ {"i":0,"type":"reveal","camera":"push","propId":"khong_co_that","text":"Bí mật lộ diện","emotion":"surprised","animation":"jump","visual":"máy đẩy vào mặt"},
+ {"i":1,"type":"xyz","camera":"wide","propId":null,"text":"","emotion":"happy","animation":"clap"},
+ {"i":99,"type":"hook"}
+]},{"sceneId":"khong_ton_tai","beats":[{"i":0}]}],}
+\`\`\``;
+    const plan = parseShotPlan(raw, demo);
+    const hints = plan.scenes[scene.id];
+    expect(hints).toHaveLength(2);
+    expect(hints[0].propId).toBeUndefined();
+    expect(hints[1].type).toBeUndefined();
+    expect(hints[1].propId).toBeNull();
+
+    const a = analyzeScene(scene, idx);
+    expect(applyShotPlanToAnalysis(a, plan)).toBe(2);
+    expect(a.beats[0]).toMatchObject({ type: 'reveal', cameraHint: 'push', keyPhrase: 'BÍ MẬT LỘ DIỆN', aiText: true, animation: 'jump' });
+    expect(a.beats[1]).toMatchObject({ cameraHint: 'wide', noText: true, propId: undefined, animation: 'clap' });
+
+    // Câu bị sửa sau khi AI lập kế hoạch → gợi ý bị bỏ qua
+    const edited = JSON.parse(JSON.stringify(scene));
+    edited.dialogues[0].text = 'Một câu hoàn toàn khác. ' + edited.dialogues[0].text;
+    expect(applyShotPlanToAnalysis(analyzeScene(edited, idx), plan)).toBeLessThan(2);
+
+    const { project, report } = directProject({ ...demo, director: { enabled: true, intensity: 'balanced', aiPlan: plan } });
+    expect(report.aiBeats).toBe(2);
+    expect(project.director?.aiPlan).toBeDefined();
+  });
+
+  it('báo lỗi khi AI trả rỗng', async () => {
+    const { parseShotPlan } = await import('../shared/director/aiShotPlan');
+    expect(() => parseShotPlan('{"scenes":[]}', demo)).toThrow();
+  });
+});
+
+describe('cắt khoảng lặng sau giọng đọc', () => {
+  it('rút cảnh về cuối giọng nhưng giữ mục người dùng tự đặt', async () => {
+    const { trimSilentTails } = await import('../server/services/ttsService');
+    const p = JSON.parse(JSON.stringify(demo));
+    const sc = p.scenes.find((s: any) => s.dialogues.length === 1)!;
+    sc.duration = 12;
+    sc.dialogues[0].startTime = 0.2;
+    sc.dialogues[0].audioDuration = 5;
+    sc.texts = [{ ...(sc.texts[0] ?? {}), id: 'dir_t', startTime: 9, duration: 2, text: 'X' }];
+    sc.actions = [];
+    sc.props = [];
+    trimSilentTails(p);
+    expect(sc.duration).toBeCloseTo(5.8, 1);
+    expect(sc.texts[0].startTime + sc.texts[0].duration).toBeLessThanOrEqual(sc.duration + 1e-6);
+
+    sc.duration = 12;
+    sc.actions = [{ id: 'a_user', actorId: 'x', animation: 'wave', emotion: 'happy', startTime: 7, duration: 2 }];
+    trimSilentTails(p);
+    expect(sc.duration).toBe(9);
+  });
+});

@@ -75,7 +75,13 @@ export type AnimationId =
   | 'shock'
   | 'celebrate'
   | 'bow'
-  | 'run';
+  | 'run'
+  | 'jump'
+  | 'clap'
+  | 'shrug'
+  | 'dance'
+  | 'nod'
+  | 'facepalm';
 
 export type OutfitId =
   | 'ao_ba_ba'
@@ -283,6 +289,34 @@ export interface DirectorSettings {
   signatures?: Record<string, string>;
   /** Id mục Đạo diễn mà người dùng đã xóa/sửa — lần dựng sau không tạo lại */
   suppressed?: string[];
+  /** Kế hoạch góc máy do AI đọc kịch bản đề xuất (dùng lại mỗi lần dựng, kể cả sau TTS) */
+  aiPlan?: AiShotPlan;
+}
+
+export type ShotHint = 'wide' | 'medium' | 'close' | 'push' | 'prop' | 'two';
+
+/** Gợi ý của AI cho 1 nhịp (câu) — khớp với nhịp bằng chỉ số + "khóa" đầu câu */
+export interface AiBeatHint {
+  /** Chỉ số nhịp trong cảnh */
+  i: number;
+  /** Khóa đầu câu đã chuẩn hóa, để bỏ qua gợi ý khi lời thoại đã bị sửa */
+  key: string;
+  /** Loại nhịp (BeatType) AI hiểu từ ý câu */
+  type?: string;
+  camera?: ShotHint;
+  /** Đạo cụ nên hiện; null = không cần đạo cụ */
+  propId?: string | null;
+  /** Cụm chữ nhấn ngắn in lên màn hình */
+  text?: string;
+  emotion?: EmotionId;
+  animation?: AnimationId;
+  /** Mô tả hình ảnh AI hình dung (hiển thị cho người dùng) */
+  visual?: string;
+}
+
+export interface AiShotPlan {
+  generatedAt: string;
+  scenes: Record<string, AiBeatHint[]>;
 }
 
 export interface MovieProject {

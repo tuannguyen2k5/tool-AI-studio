@@ -7,6 +7,7 @@ import {
   drawStyledRect,
   getFontString,
 } from './styleUtils.js';
+import { drawExtraBackground } from './backgroundsExtra.js';
 
 export interface AtmosphereMeta {
   id: AtmosphereEffect;
@@ -69,6 +70,12 @@ export const BACKGROUND_CATALOG: BackgroundMeta[] = [
   { id: 'phong_may_chu', name: 'Studio Công nghệ / AI', niche: 'tech', category: 'Công nghệ' },
   { id: 'thanh_pho_hien_dai', name: 'Thành phố tương lai', niche: 'tech', category: 'Công nghệ' },
   { id: 'studio_podcast', name: 'Studio Podcast / YouTube', niche: 'tech', category: 'Giải thích' },
+  { id: 'bao_tang', name: 'Bảo tàng & Tranh cổ', niche: 'history', category: 'Lịch sử' },
+  { id: 'benh_vien', name: 'Bệnh viện / Phòng khám', niche: 'science', category: 'Khoa học' },
+  { id: 'toa_an', name: 'Phòng xử án', niche: 'story', category: 'Kể chuyện' },
+  { id: 'bai_bien', name: 'Bãi biển nhiệt đới', niche: 'psychology', category: 'Thiên nhiên' },
+  { id: 'nha_bep', name: 'Nhà bếp gia đình', niche: 'psychology', category: 'Đời sống' },
+  { id: 'san_van_dong', name: 'Sân vận động', niche: 'story', category: 'Đời sống' },
 ];
 
 export function drawBackground(
@@ -192,6 +199,7 @@ export function drawBackground(
       break;
     case 'san_khau_giai_thich':
     default:
+      if (drawExtraBackground(ctx, bgId, width, height, timeSec, skyColors, artStyle)) break;
       drawExplainerStage(ctx, width, height, timeSec, artStyle);
       break;
   }

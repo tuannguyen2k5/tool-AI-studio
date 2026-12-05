@@ -7,6 +7,7 @@ import {
   drawStyledRect,
   getFontString,
 } from './styleUtils.js';
+import { drawExtraProp } from './propsExtra.js';
 
 export interface PropMeta {
   id: string;
@@ -49,6 +50,14 @@ export const PROP_CATALOG: PropMeta[] = [
   { id: 'ngoi_sao', name: 'Ngôi sao nổi bật', niche: 'all', defaultSfx: 'ding' },
   { id: 'trai_tim', name: 'Trái tim cảm xúc', niche: 'psychology', defaultSfx: 'pop' },
   { id: 'canh_bao', name: 'Biển cảnh báo', niche: 'all', defaultSfx: 'alert' },
+  { id: 'dia_cau', name: 'Quả địa cầu', niche: 'all', defaultSfx: 'whoosh' },
+  { id: 'sach_mo', name: 'Cuốn sách mở', niche: 'all', defaultSfx: 'paper' },
+  { id: 'ten_lua', name: 'Tên lửa bứt phá', niche: 'all', defaultSfx: 'whoosh' },
+  { id: 'kim_cuong', name: 'Kim cương / Giá trị', niche: 'finance', defaultSfx: 'ding' },
+  { id: 'ngoi_nha', name: 'Ngôi nhà', niche: 'all', defaultSfx: 'pop' },
+  { id: 'loa', name: 'Loa thông báo', niche: 'all', defaultSfx: 'alert' },
+  { id: 'lich', name: 'Tờ lịch / Hạn chót', niche: 'all', defaultSfx: 'paper' },
+  { id: 'muc_tieu', name: 'Bia mục tiêu', niche: 'all', defaultSfx: 'stamp' },
 ];
 
 export interface DrawPropOptions {
@@ -337,7 +346,8 @@ export function drawProp(
       break;
     }
     default: {
-      // Generic crisp badge prop for remaining icons (can_cong_ly, dong_ho_cat, gio_rau, guom_giao, la_ban, thuyen_go, chia_khoa, cup_vo_dich, ngoi_sao, bong_thoai, dong_ho)
+      if (drawExtraProp(ctx, prop.propId, s, art, stroke, opts.progress, prop.label)) break;
+      // Đạo cụ lạ (id không có hình vẽ): nhãn chữ gọn
       drawStyledRect(ctx, -s * 0.42, -s * 0.24, s * 0.84, s * 0.48, '#fde68a', art, 3, 12);
       ctx.fillStyle = '#1e1b18';
       ctx.textAlign = 'center';

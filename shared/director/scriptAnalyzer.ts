@@ -3,7 +3,7 @@
  * nhận diện loại nhịp (hook, câu hỏi, con số, bước ngoặt, cảnh báo…) và gợi ý đạo cụ
  * theo từ khóa. Kết quả là đầu vào cho Đạo diễn tự động (autoDirector.ts).
  */
-import type { DialogueClip, EmotionId, AnimationId, MovieProject, Scene } from '../types.js';
+import type { DialogueClip, EmotionId, AnimationId, MovieProject, Scene, ShotHint } from '../types.js';
 import { getDialogueWordTimings } from '../engine/renderFrame.js';
 import { hasWholePhrase } from '../utils/backgroundDiversifier.js';
 
@@ -39,6 +39,14 @@ export interface Beat {
   propId?: string;
   emotion: EmotionId;
   animation: AnimationId;
+  /** Các trường dưới đây do AI hỗ trợ đặt (aiShotPlan.ts) */
+  fromAi?: boolean;
+  cameraHint?: ShotHint;
+  aiVisual?: string;
+  /** AI chủ động đề xuất in chữ cho câu này */
+  aiText?: boolean;
+  /** AI cho rằng câu này không cần chữ trên màn hình */
+  noText?: boolean;
 }
 
 export interface SceneAnalysis {
@@ -78,7 +86,15 @@ const PROP_KEYWORDS: { propId: string; phrases: string[] }[] = [
   { propId: 'tien_dong', phrases: ['tiền đồng', 'đồng xu', 'coin'] },
   { propId: 'chieu_chi', phrases: ['chiếu chỉ', 'sắc lệnh', 'ban hành', 'decree'] },
   { propId: 'an_trien', phrases: ['ấn triện', 'con dấu', 'ngọc tỷ', 'seal'] },
-  { propId: 'luat_phap', phrases: ['luật', 'sử sách', 'sử ký', 'ghi chép', 'cuốn sách', 'sách', 'book', 'law'] },
+  { propId: 'luat_phap', phrases: ['luật', 'sử sách', 'sử ký', 'law'] },
+  { propId: 'sach_mo', phrases: ['cuốn sách', 'đọc sách', 'ghi chép', 'bài học', 'kiến thức', 'sách', 'book'] },
+  { propId: 'muc_tieu', phrases: ['mục tiêu', 'đích đến', 'nhắm tới', 'trúng đích', 'target', 'goal'] },
+  { propId: 'ten_lua', phrases: ['tên lửa', 'bứt phá', 'cất cánh', 'tăng tốc', 'khởi nghiệp', 'rocket', 'startup'] },
+  { propId: 'dia_cau', phrases: ['thế giới', 'toàn cầu', 'trái đất', 'quốc tế', 'world', 'global'] },
+  { propId: 'kim_cuong', phrases: ['kim cương', 'đá quý', 'quý giá', 'vô giá', 'diamond'] },
+  { propId: 'ngoi_nha', phrases: ['ngôi nhà', 'căn nhà', 'mua nhà', 'bất động sản', 'tổ ấm', 'house', 'home'] },
+  { propId: 'loa', phrases: ['thông báo', 'tuyên bố', 'lan truyền', 'quảng cáo', 'marketing', 'announce'] },
+  { propId: 'lich', phrases: ['lịch trình', 'tờ lịch', 'hạn chót', 'kế hoạch', 'deadline', 'calendar'] },
   { propId: 'guom_giao', phrases: ['thanh kiếm', 'gươm', 'binh khí', 'nỏ thần', 'chiến đấu', 'sword'] },
   { propId: 'thuyen_go', phrases: ['thuyền', 'tàu buôn', 'thương cảng', 'hải trình', 'ship', 'boat'] },
   { propId: 'la_ban', phrases: ['la bàn', 'phương hướng', 'hải đồ', 'compass'] },
@@ -115,11 +131,11 @@ const TYPE_ACTING: Record<BeatType, { emotion: EmotionId; animation: AnimationId
   question: { emotion: 'thinking', animation: 'think' },
   number: { emotion: 'surprised', animation: 'point' },
   list: { emotion: 'happy', animation: 'point' },
-  contrast: { emotion: 'thinking', animation: 'talk' },
+  contrast: { emotion: 'thinking', animation: 'shrug' },
   reveal: { emotion: 'surprised', animation: 'shock' },
   warning: { emotion: 'worried', animation: 'point' },
   positive: { emotion: 'happy', animation: 'celebrate' },
-  negative: { emotion: 'sad', animation: 'talk' },
+  negative: { emotion: 'sad', animation: 'facepalm' },
   cta: { emotion: 'happy', animation: 'wave' },
   explain: { emotion: 'neutral', animation: 'talk' },
 };

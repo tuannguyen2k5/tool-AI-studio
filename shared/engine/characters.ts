@@ -479,6 +479,10 @@ export function drawCharacter(
   let rightLegAngle = 0;
   let leftArmAngle = 0.25;
   let rightArmAngle = -0.25;
+  let headTilt = 0; // xoay đầu quanh cổ (rad)
+  let headDrop = 0; // hạ đầu (tỉ lệ theo u)
+  let frontArmOverHead = false; // vẽ tay trước đè lên mặt (úp mặt)
+  let backArmInFront = false; // vẽ cả tay sau trước thân (vỗ tay)
 
   if (anim === 'walk' || anim === 'run') {
     const speed = anim === 'run' ? 11 : 6.5;
@@ -513,6 +517,58 @@ export function drawCharacter(
     leanAngle = 0.28 + Math.sin(t * 2.5) * 0.04;
     leftArmAngle = 0.5;
     rightArmAngle = -0.5;
+  } else if (anim === 'jump') {
+    // Nhún – bật – tiếp đất, chu kỳ ~0.8s
+    const ph = (t * 1.25) % 1;
+    if (ph < 0.2) {
+      const k = Math.sin((ph / 0.2) * Math.PI);
+      bobY = k * u * 0.035;
+      leftLegAngle = 0.18 * k;
+      rightLegAngle = -0.18 * k;
+      leftArmAngle = 0.6;
+      rightArmAngle = -0.6;
+    } else {
+      const k = Math.sin(((ph - 0.2) / 0.8) * Math.PI);
+      bobY = -k * u * 0.24;
+      leftLegAngle = 0.32 * k;
+      rightLegAngle = -0.32 * k;
+      leftArmAngle = 0.4 + 2.0 * k;
+      rightArmAngle = -0.4 - 2.0 * k;
+    }
+  } else if (anim === 'clap') {
+    const k = (Math.sin(t * 13) + 1) / 2; // 0 = chạm tay, 1 = mở
+    bobY = Math.sin(t * 6.5) * u * 0.012;
+    leftArmAngle = -1.12 + k * 0.42;
+    rightArmAngle = 1.12 - k * 0.42;
+    backArmInFront = true;
+  } else if (anim === 'shrug') {
+    const k = 0.75 + 0.25 * Math.sin(t * 3);
+    bobY = -u * 0.012 * k;
+    leftArmAngle = 1.05 * k;
+    rightArmAngle = -1.05 * k;
+    headTilt = 0.12 * Math.sin(t * 1.6);
+  } else if (anim === 'dance') {
+    const b = t * 5.2;
+    bobY = -Math.abs(Math.sin(b)) * u * 0.05;
+    leanAngle = Math.sin(b) * 0.11;
+    leftLegAngle = Math.max(0, Math.sin(b)) * 0.42;
+    rightLegAngle = -Math.max(0, -Math.sin(b)) * 0.42;
+    leftArmAngle = 1.4 + Math.sin(b) * 1.0;
+    rightArmAngle = -1.4 + Math.sin(b) * 1.0;
+    headTilt = -Math.sin(b) * 0.1;
+  } else if (anim === 'nod') {
+    const k = Math.max(0, Math.sin(t * 6.5));
+    headDrop = k * 0.022;
+    headTilt = k * 0.06;
+    bobY = k * u * 0.006;
+    rightArmAngle = -0.35;
+  } else if (anim === 'facepalm') {
+    rightArmAngle = 2.92 + Math.sin(t * 3) * 0.04;
+    leftArmAngle = 0.12;
+    headTilt = 0.1;
+    headDrop = 0.012 + Math.sin(t * 2) * 0.004;
+    leanAngle = -0.02;
+    frontArmOverHead = true;
   }
 
   ctx.save();
@@ -543,10 +599,20 @@ export function drawCharacter(
   const torsoW = u * 0.28;
   const shoulderY = hipY - torsoH;
   const headR = u * 0.195;
-  const headCY = shoulderY - headR * 0.92;
+  const headCY = shoulderY - headR * 0.92 + headDrop * u;
+  // Xoay đầu quanh điểm cổ (gật, nhún vai, nhảy, úp mặt)
+  const withHead = (fn: () => void) => {
+    if (headTilt === 0) return fn();
+    ctx.save();
+    ctx.translate(0, shoulderY);
+    ctx.rotate(headTilt);
+    ctx.translate(0, -shoulderY);
+    fn();
+    ctx.restore();
+  };
 
   // 1. Back hair (for long hair)
-  drawBackHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
+  withHead(() => drawBackHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle));
 
   // 2. Legs & Shoes (thin cartoon legs like reference screenshot)
   const drawLeg = (hipX: number, angle: number) => {
@@ -578,35 +644,41 @@ export function drawCharacter(
   drawLeg(u * 0.075, rightLegAngle);
 
   // 3. Back Arm
-  drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true);
+  if (!backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true);
 
   // 4. Torso / Outfit
   drawOutfit(ctx, char, torsoW, torsoH, shoulderY, hipY, u, artStyle);
 
+  if (backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true);
+
   // 5. Front Arm
-  drawArm(ctx, torsoW * 0.45, shoulderY + u * 0.05, rightArmAngle, u, char, artStyle, false);
+  if (!frontArmOverHead) drawArm(ctx, torsoW * 0.45, shoulderY + u * 0.05, rightArmAngle, u, char, artStyle, false);
 
-  // 6. Head & Face
-  drawHeadAndFace(
-    ctx,
-    char,
-    headCY,
-    headR,
-    u,
-    t,
-    emotion,
-    opts.mouthOpen ?? 0,
-    opts.mouthShape ?? 0,
-    artStyle,
-    lw
-  );
+  withHead(() => {
+    // 6. Head & Face
+    drawHeadAndFace(
+      ctx,
+      char,
+      headCY,
+      headR,
+      u,
+      t,
+      emotion,
+      opts.mouthOpen ?? 0,
+      opts.mouthShape ?? 0,
+      artStyle,
+      lw
+    );
 
-  // 7. Front Hair & Headwear
-  drawFrontHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
-  drawHeadwear(ctx, char.headwear, char.outfitAccentColor, headCY, headR, u, artStyle);
+    // 7. Front Hair & Headwear
+    drawFrontHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
+    drawHeadwear(ctx, char.headwear, char.outfitAccentColor, headCY, headR, u, artStyle);
 
-  // 8. Emotion FX badges (?, !, sweat, sparkle)
-  drawEmotionFx(ctx, emotion, headCY, headR, u, t, artStyle);
+    // 8. Emotion FX badges (?, !, sweat, sparkle)
+    drawEmotionFx(ctx, emotion, headCY, headR, u, t, artStyle);
+  });
+
+  if (frontArmOverHead) drawArm(ctx, torsoW * 0.45, shoulderY + u * 0.05, rightArmAngle, u, char, artStyle, false);
 
   ctx.restore();
 

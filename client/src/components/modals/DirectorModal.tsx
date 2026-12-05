@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Clapperboard, Eraser, Sparkles, X } from 'lucide-react';
-import type { CaptionStyle, DirectorIntensity } from '@shared/types';
+import { Bot, Clapperboard, Copy, Eraser, Loader2, Sparkles, X } from 'lucide-react';
+import type { AiShotPlan, CaptionStyle, DirectorIntensity, MovieProject } from '@shared/types';
 import {
   clearDirection,
   directProject,
@@ -8,12 +8,23 @@ import {
   type DirectorReport,
 } from '@shared/director/autoDirector';
 import { analyzeProject, BEAT_LABELS } from '@shared/director/scriptAnalyzer';
+import { applyShotPlanToAnalysis, buildShotPlanPrompt } from '@shared/director/aiShotPlan';
+import { api } from '../../api/client';
 import { useStudioStore } from '../../store/useStudioStore';
 
 const CAPTION_LABELS: Record<CaptionStyle, { title: string; text: string }> = {
   classic: { title: 'Cổ điển', text: 'Cả câu ở đáy khung' },
   karaoke: { title: 'Karaoke', text: 'Chữ đang đọc sáng vàng' },
   bounce: { title: 'Nảy chữ', text: '3–5 chữ to, nảy theo nhịp — kiểu TikTok' },
+};
+
+const CAMERA_LABELS: Record<string, string> = {
+  wide: 'toàn',
+  medium: 'trung',
+  close: 'cận',
+  push: 'đẩy máy',
+  prop: 'đạo cụ',
+  two: '2 người',
 };
 
 const BEAT_COLORS: Record<string, string> = {
@@ -36,11 +47,20 @@ export const DirectorModal: React.FC = () => {
     project.director?.intensity ?? (project.aspectRatio === '9:16' ? 'energetic' : 'balanced');
   const [intensity, setIntensity] = useState<DirectorIntensity | null>(null);
   const [report, setReport] = useState<DirectorReport | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [freeMode, setFreeMode] = useState(false);
+  const [pasted, setPasted] = useState('');
   const chosen = intensity ?? defaultIntensity;
+  const aiPlan = project.director?.aiPlan;
   const caption: CaptionStyle = project.captionStyle ?? 'classic';
 
   const analysis = useMemo(
-    () => (directorModalOpen ? analyzeProject(project) : []),
+    () => {
+      if (!directorModalOpen) return [];
+      const list = analyzeProject(project);
+      for (const a of list) applyShotPlanToAnalysis(a, project.director?.aiPlan);
+      return list;
+    },
     [directorModalOpen, project]
   );
 
@@ -67,6 +87,52 @@ export const DirectorModal: React.FC = () => {
     setProject(res.project, true);
     setReport(res.report);
     showToast(`Đạo diễn đã dựng ${res.report.totalShots} góc máy cho ${res.project.scenes.length} cảnh!`);
+  };
+
+  const runWithPlan = (plan: AiShotPlan, beats: number) => {
+    const withPlan: MovieProject = {
+      ...project,
+      director: { ...(project.director ?? { enabled: true, intensity: chosen }), aiPlan: plan },
+    };
+    const res = directProject(withPlan, { intensity: chosen });
+    setProject(res.project, true);
+    setReport(res.report);
+    showToast(`AI đã lập phân cảnh cho ${beats} câu · dựng ${res.report.totalShots} góc máy.`);
+  };
+
+  const handleAiPlan = async () => {
+    if (freeMode && !pasted.trim()) {
+      showToast('Hãy dán JSON AI trả về vào ô bên dưới.');
+      return;
+    }
+    setAiBusy(true);
+    try {
+      const { plan, beats } = await api.generateShotPlan(project, freeMode ? pasted : undefined);
+      runWithPlan(plan, beats);
+      setPasted('');
+    } catch (err: any) {
+      showToast(err?.message || 'AI lập phân cảnh thất bại.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const copyPlanPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(buildShotPlanPrompt(project));
+      showToast('Đã chép lệnh — dán vào ChatGPT/Gemini/Claude rồi dán JSON trả về vào ô bên dưới.');
+    } catch {
+      showToast('Không chép được vào bộ nhớ tạm.');
+    }
+  };
+
+  const dropAiPlan = () => {
+    if (!project.director) return;
+    const { aiPlan: _drop, ...rest } = project.director;
+    const res = directProject({ ...project, director: rest }, { intensity: chosen });
+    setProject(res.project, true);
+    setReport(res.report);
+    showToast('Đã bỏ phân cảnh AI, dựng lại theo quy tắc.');
   };
 
   const handleClear = () => {
@@ -146,13 +212,60 @@ export const DirectorModal: React.FC = () => {
             </div>
           </div>
 
+          <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-semibold text-slate-100 flex items-center gap-1.5">
+                <Bot className="w-4 h-4 text-sky-300" /> AI lập phân cảnh
+              </div>
+              <label className="flex items-center gap-1.5 text-slate-400 cursor-pointer">
+                <input type="checkbox" checked={freeMode} onChange={(e) => setFreeMode(e.target.checked)} />
+                Chế độ miễn phí (chép lệnh → dán JSON)
+              </label>
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              AI đọc từng câu và hiểu Ý câu (không chỉ từ khóa) để gợi ý góc máy, đạo cụ, chữ nhấn, cảm xúc, động tác và
+              hình ảnh. Đạo diễn dùng gợi ý đó làm kịch bản phân cảnh; câu nào bạn sửa sau này sẽ tự quay về quy tắc.
+              {aiPlan && (
+                <span className="block mt-1 text-sky-200">
+                  Đang dùng phân cảnh AI lập lúc {new Date(aiPlan.generatedAt).toLocaleString('vi-VN')} (
+                  {Object.values(aiPlan.scenes).reduce((n, h) => n + h.length, 0)} câu).
+                </span>
+              )}
+            </p>
+            {freeMode && (
+              <div className="space-y-2">
+                <button onClick={copyPlanPrompt} className="ui-btn ui-btn-secondary text-xs px-3">
+                  <Copy className="w-4 h-4" /> Chép lệnh phân cảnh
+                </button>
+                <textarea
+                  value={pasted}
+                  onChange={(e) => setPasted(e.target.value)}
+                  placeholder='Dán JSON AI trả về: {"scenes":[...]}'
+                  className="ui-input w-full h-24 font-mono text-[11px]"
+                />
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <button onClick={handleAiPlan} disabled={aiBusy} className="ui-btn ui-btn-primary text-xs px-3 disabled:opacity-60">
+                {aiBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
+                {aiBusy ? 'AI đang đọc kịch bản…' : freeMode ? 'Dựng theo JSON đã dán' : aiPlan ? 'AI lập lại phân cảnh' : 'AI lập phân cảnh & dựng'}
+              </button>
+              {aiPlan && (
+                <button onClick={dropAiPlan} className="ui-btn ui-btn-secondary text-xs px-3">
+                  Bỏ phân cảnh AI
+                </button>
+              )}
+            </div>
+          </div>
+
           {report && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               {[
                 ['Góc máy', String(report.totalShots)],
                 ['Trung bình / góc', `${report.avgShotSec}s`],
                 ['Điểm nhấn / phút', `${report.interruptsPerMinBefore} → ${report.interruptsPerMinAfter}`],
                 ['Phụ đề', CAPTION_LABELS[report.captionStyle].title],
+                ...(report.aiBeats ? [['Câu theo AI', String(report.aiBeats)]] : []),
               ].map(([k, v]) => (
                 <div key={k} className="rounded-xl bg-[#0b0e14] border border-slate-800 p-3">
                   <div className="text-slate-500">{k}</div>
@@ -186,11 +299,16 @@ export const DirectorModal: React.FC = () => {
                       {a?.beats.map((b) => (
                         <span
                           key={b.index}
-                          title={b.text}
-                          className={`px-1.5 py-0.5 rounded ${BEAT_COLORS[b.type] ?? BEAT_COLORS.explain}`}
+                          title={[b.text, b.aiVisual && `🎬 ${b.aiVisual}`].filter(Boolean).join('\n')}
+                          className={`px-1.5 py-0.5 rounded ${BEAT_COLORS[b.type] ?? BEAT_COLORS.explain} ${
+                            b.fromAi ? 'ring-1 ring-sky-400/60' : ''
+                          }`}
                         >
+                          {b.fromAi && <Bot className="w-3 h-3 inline -mt-0.5 mr-0.5" />}
                           {BEAT_LABELS[b.type]}
                           {b.numberToken ? ` ${b.numberToken}` : ''}
+                          {b.cameraHint ? ` · ${CAMERA_LABELS[b.cameraHint]}` : ''}
+                          {b.aiText && b.keyPhrase ? ` · “${b.keyPhrase}”` : ''}
                         </span>
                       ))}
                       {a && a.beats.length === 0 && <span className="text-slate-500">Không có lời thoại</span>}

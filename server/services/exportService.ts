@@ -326,6 +326,7 @@ class ExportManager {
           currentSceneTitle: loc.scene?.title || '',
           fps: renderFps,
           etaSec,
+          aspectRatio: project.aspectRatio,
         });
       }
     }
@@ -348,6 +349,7 @@ class ExportManager {
       srtUrl: `/media/exports/${srtFilename}`,
       mp4Path,
       srtPath,
+      aspectRatio: project.aspectRatio,
     };
     this.emit(doneState);
     return doneState;

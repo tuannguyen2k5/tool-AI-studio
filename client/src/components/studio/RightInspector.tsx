@@ -53,6 +53,12 @@ const ANIMATIONS: { id: AnimationId; label: string }[] = [
   { id: 'shock', label: 'Giật mình' },
   { id: 'celebrate', label: 'Ăn mừng' },
   { id: 'bow', label: 'Cúi chào' },
+  { id: 'jump', label: 'Nhảy cẫng' },
+  { id: 'clap', label: 'Vỗ tay' },
+  { id: 'shrug', label: 'Nhún vai' },
+  { id: 'dance', label: 'Nhảy múa' },
+  { id: 'nod', label: 'Gật đầu' },
+  { id: 'facepalm', label: 'Úp mặt' },
 ];
 
 export const RightInspector: React.FC = () => {

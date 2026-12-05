@@ -27,6 +27,7 @@ import { CHARACTER_PRESETS } from '../engine/characters.js';
 import { NICHE_PACKS } from '../niches/nichePacks.js';
 import { diversifyProjectBackgrounds } from '../utils/backgroundDiversifier.js';
 import { BRAND_OUTRO_ID } from '../brand/brandKit.js';
+import { applyShotPlanToAnalysis } from './aiShotPlan.js';
 import { analyzeScene, findPropForText, type Beat, type BeatType, type SceneAnalysis } from './scriptAnalyzer.js';
 
 export const DIRECTOR_PREFIX = 'dir_';
@@ -58,6 +59,8 @@ export interface DirectorReport {
   interruptsPerMinBefore: number;
   interruptsPerMinAfter: number;
   captionStyle: CaptionStyle;
+  /** Số câu được dựng theo gợi ý AI */
+  aiBeats: number;
 }
 
 interface IntensityProfile {
@@ -298,6 +301,9 @@ const TEXT_STYLE_BY_TYPE: Partial<
   contrast: { style: 'callout', color: '#ffffff', bg: '#7c3aed', sfx: 'whoosh', effect: 'pop' },
 };
 
+/** Kiểu chữ cho câu AI đề xuất in chữ nhưng loại nhịp không có kiểu riêng */
+const AI_TEXT_STYLE = { style: 'callout' as TextClip['style'], color: '#0f172a', bg: '#fde68a', sfx: 'pop' as SfxId, effect: 'pop' as TextClip['effect'] };
+
 /** Thứ tự ưu tiên in chữ lên màn hình khi phải chọn bớt. */
 const TEXT_PRIORITY: BeatType[] = ['hook', 'number', 'reveal', 'warning', 'cta', 'question', 'list', 'contrast'];
 
@@ -353,7 +359,7 @@ function directScene(
     const start = Math.max(b.start, actStart);
     const len = b.end - start;
     if (len < 0.3) return;
-    const strong = b.animation === 'shock' || b.animation === 'celebrate' || b.animation === 'wave';
+    const strong = ['shock', 'celebrate', 'wave', 'jump', 'clap', 'shrug', 'dance', 'facepalm'].includes(b.animation);
     const first = strong ? Math.min(len, 1.6) : len;
     actions.push({
       id: `${DIRECTOR_PREFIX}act_${scene.id}_${i}`,
@@ -432,13 +438,15 @@ function directScene(
   // ---------- Chữ nhấn mạnh ----------
   const texts: TextClip[] = [];
   const placedTexts: PlacedVisual[] = [...userTexts];
+  // Có kế hoạch AI: tin theo AI (câu AI bảo in chữ thì in, câu AI bảo không thì thôi)
+  const rank = (b: Beat) => (b.aiText ? -1 : TEXT_PRIORITY.indexOf(b.type));
   const candidates = beats
-    .filter((b) => TEXT_STYLE_BY_TYPE[b.type])
-    .sort((a, b) => TEXT_PRIORITY.indexOf(a.type) - TEXT_PRIORITY.indexOf(b.type))
-    .slice(0, profile.maxTextsPerScene);
+    .filter((b) => !b.noText && (b.aiText || TEXT_STYLE_BY_TYPE[b.type]))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, profile.maxTextsPerScene + (beats.some((b) => b.fromAi) ? 1 : 0));
   let listCount = 0;
   for (const b of candidates.sort((a, c) => a.start - c.start)) {
-    const st = TEXT_STYLE_BY_TYPE[b.type]!;
+    const st = TEXT_STYLE_BY_TYPE[b.type] ?? AI_TEXT_STYLE;
     const start = Math.max(0.1, b.start);
     const length = Math.min(b.type === 'hook' ? 3.2 : 2.6, Math.max(1.2, b.end - b.start));
     const slot = { start, end: start + length };
@@ -522,7 +530,7 @@ function buildShots(
         };
       }
       case 'close': {
-        const push = b && (b.type === 'reveal' || b.type === 'question' || b.type === 'hook');
+        const push = b && (b.cameraHint === 'push' || b.type === 'reveal' || b.type === 'question' || b.type === 'hook');
         const shake = b && (b.type === 'reveal' || b.type === 'warning') ? profile.shake : 0;
         return {
           zoomFrom: push ? profile.mediumZoom : profile.closeZoom,
@@ -571,6 +579,15 @@ function buildShots(
   const choose = (b: Beat | undefined, t0: number, part: number): Framing => {
     if (!b) return last === 'wide' ? 'medium' : 'wide';
     const propNow = props.some((p) => t0 >= p.startTime - 0.2 && t0 < p.startTime + 0.6);
+    // Góc máy AI đề xuất được dùng cho đoạn đầu của câu; các đoạn sau xen kẽ theo quy tắc
+    if (part === 0 && b.cameraHint) {
+      const hint = b.cameraHint;
+      if (hint === 'wide') return 'wide';
+      if (hint === 'two') return two ? 'two' : 'medium';
+      if (hint === 'prop') return props.some((p) => t0 < p.startTime + p.duration && t0 >= p.startTime - 0.4) ? 'prop' : 'medium';
+      if (hint === 'close' || hint === 'push') return 'close';
+      return 'medium';
+    }
     let f: Framing;
     if (part === 0 && propNow && (b.type === 'number' || b.type === 'list' || b.type === 'contrast')) f = 'prop';
     else if (b.type === 'reveal' || b.type === 'warning' || b.type === 'hook') f = part === 0 ? 'close' : 'medium';
@@ -646,10 +663,12 @@ export function directProject(
 
   const aspect = project.aspectRatio;
   const profile = getProfile(intensity, aspect);
+  let aiBeats = 0;
   const analyses = project.scenes.map((s, i) => {
     const a = analyzeScene(s, i);
+    aiBeats += applyShotPlanToAnalysis(a, input.director?.aiPlan);
     // Ghi chú hình ảnh của AI ("notes") gợi ý đạo cụ khi lời thoại không nhắc tới vật nào
-    if (s.notes && a.beats.length > 0 && !a.beats.some((b) => b.propId)) {
+    if (s.notes && a.beats.length > 0 && !a.beats.some((b) => b.propId || b.fromAi)) {
       const hinted = findPropForText(s.notes);
       if (hinted) {
         const longest = a.beats.reduce((m, b) => (b.end - b.start > m.end - m.start ? b : m), a.beats[0]);
@@ -697,6 +716,7 @@ export function directProject(
     lastRunAt: new Date().toISOString(),
     signatures: collectSignatures(project),
     suppressed: [...suppressed],
+    ...(input.director?.aiPlan ? { aiPlan: input.director.aiPlan } : {}),
   };
   project.updatedAt = new Date().toISOString();
 
@@ -711,6 +731,7 @@ export function directProject(
       interruptsPerMinBefore: before,
       interruptsPerMinAfter: countInterrupts(project),
       captionStyle: project.captionStyle ?? 'classic',
+      aiBeats,
     },
   };
 }

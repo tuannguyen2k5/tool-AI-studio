@@ -193,6 +193,12 @@ const BG_SEMANTIC_SIGNALS: Record<string, string[]> = {
   phong_may_chu: ['máy chủ', 'server', 'lập trình', 'phần mềm', 'hệ thống mạng'],
   thanh_pho_hien_dai: ['thành phố', 'tương lai', 'đô thị', 'công nghệ cao'],
   studio_podcast: ['podcast', 'đăng ký kênh', 'theo dõi kênh', 'kết luận video', 'bình luận bên dưới'],
+  bao_tang: ['bảo tàng', 'cổ vật', 'hiện vật', 'di vật', 'triển lãm', 'museum'],
+  benh_vien: ['bệnh viện', 'bác sĩ', 'phòng khám', 'bệnh nhân', 'sức khỏe', 'y tế', 'thuốc', 'hospital'],
+  toa_an: ['tòa án', 'phiên tòa', 'thẩm phán', 'xét xử', 'bị cáo', 'luật sư', 'kiện', 'court'],
+  bai_bien: ['bãi biển', 'bờ biển', 'kỳ nghỉ', 'du lịch', 'nghỉ dưỡng', 'beach'],
+  nha_bep: ['nhà bếp', 'nấu ăn', 'bữa ăn', 'món ăn', 'ăn uống', 'đồ ăn', 'kitchen', 'cooking'],
+  san_van_dong: ['sân vận động', 'bóng đá', 'thể thao', 'trận đấu', 'cầu thủ', 'khán giả', 'stadium'],
 };
 
 const STRICT_NICHE_POOLS: Record<NicheId, string[]> = {
@@ -208,6 +214,7 @@ const STRICT_NICHE_POOLS: Record<NicheId, string[]> = {
     'nha_dan',
     'chua_co',
     'thien_nhien_nui_rung',
+    'bao_tang',
   ],
   science: [
     'san_khau_giai_thich',
@@ -220,6 +227,7 @@ const STRICT_NICHE_POOLS: Record<NicheId, string[]> = {
     'thien_nhien_nui_rung',
     'san_khau_dien_thuyet',
     'studio_podcast',
+    'benh_vien',
   ],
   finance: [
     'san_chung_khoan',
@@ -244,6 +252,8 @@ const STRICT_NICHE_POOLS: Record<NicheId, string[]> = {
     'bang_phan_toi',
     'studio_podcast',
     'san_khau_giai_thich',
+    'nha_bep',
+    'bai_bien',
   ],
   story: [
     'hem_bi_an',
@@ -257,6 +267,9 @@ const STRICT_NICHE_POOLS: Record<NicheId, string[]> = {
     'lang_que',
     'quan_ca_phe',
     'phong_ngu_dem',
+    'toa_an',
+    'san_van_dong',
+    'bai_bien',
   ],
   tech: [
     'mang_luoi_ai',

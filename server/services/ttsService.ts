@@ -245,6 +245,8 @@ export async function synthesizeProjectTts(
     );
   }
 
+  if (autoFitDuration) trimSilentTails(cloned);
+
   onProgress?.(jobs.length, jobs.length, 'Hoàn tất');
   // Có giọng thật → thời điểm từng chữ đã chính xác: dựng lại góc máy/chữ/đạo cụ khớp nhịp đọc
   const finalProject = cloned.director?.enabled
@@ -302,4 +304,27 @@ export async function decodeMp3ToMonoFloat32(
     });
     proc.on('error', reject);
   });
+}
+
+/**
+ * Cắt khoảng lặng cuối cảnh: kịch bản AI thường ước lượng thời lượng dài hơn giọng đọc thật,
+ * để lại 2–4 giây im lặng mỗi cảnh (giết tỷ lệ xem hết ở video ngắn). Chỉ cắt khi mọi câu thoại
+ * của cảnh đã có giọng, và không cắt vào chữ/động tác/đạo cụ người dùng tự đặt (id không phải dir_).
+ */
+export function trimSilentTails(project: MovieProject, pad = 0.6): void {
+  for (const sc of project.scenes) {
+    const spoken = sc.dialogues.filter((d) => d.text.trim());
+    if (spoken.length === 0 || spoken.some((d) => !d.audioDuration)) continue;
+    const voiceEnd = Math.max(...spoken.map((d) => d.startTime + (d.audioDuration || d.duration)));
+    const manual = [...sc.texts, ...sc.actions, ...sc.props].filter((x) => !x.id.startsWith('dir_'));
+    const manualEnd = manual.length ? Math.max(...manual.map((x) => x.startTime + x.duration)) : 0;
+    const target = Number(Math.max(2.5, voiceEnd + pad, manualEnd).toFixed(2));
+    if (sc.duration - target < 0.4) continue;
+    sc.duration = target;
+    // Mục do Đạo diễn tạo sẽ được dựng lại; vẫn kẹp lại để không vượt cảnh nếu Đạo diễn đang tắt
+    for (const x of [...sc.texts, ...sc.actions, ...sc.props]) {
+      if (x.startTime >= target) x.startTime = Math.max(0, target - 0.5);
+      x.duration = Math.min(x.duration, Number((target - x.startTime).toFixed(2)));
+    }
+  }
 }

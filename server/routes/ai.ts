@@ -5,7 +5,9 @@ import {
   generateCharacterWithAi,
   generateFullMovieWithAi,
   generatePlatformCaptionsWithAi,
+  generateShotPlanWithAi,
 } from '../services/aiService.js';
+import { parseShotPlan } from '../../shared/director/aiShotPlan.js';
 import { parsePlatformCaptions } from '../../shared/utils/platformCaptions.js';
 import { repairAndValidateProjectJson } from '../../shared/utils/promptBuilder.js';
 import { saveProject } from '../utils/storage.js';
@@ -117,6 +119,22 @@ aiRouter.post('/captions', async (req, res) => {
     }
     if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
     res.json({ captions: await generatePlatformCaptionsWithAi(project) });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+aiRouter.post('/shot-plan', async (req, res) => {
+  try {
+    const { project, rawText } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    // rawText: chế độ miễn phí — dán JSON từ ChatGPT/Gemini/Claude
+    const plan =
+      typeof rawText === 'string' && rawText.trim()
+        ? parseShotPlan(rawText, project)
+        : await generateShotPlanWithAi(project);
+    const beats = Object.values(plan.scenes).reduce((a, h) => a + h.length, 0);
+    res.json({ plan, beats });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }
