@@ -6,15 +6,64 @@ import { CHARACTER_PRESETS } from '../../shared/engine/characters.js';
 import { DEMO_PROJECTS } from '../../shared/demos/sampleProjects.js';
 import { NICHE_PACKS } from '../../shared/niches/nichePacks.js';
 
-export const DATA_DIR = path.resolve(process.cwd(), 'data');
+export const DATA_DIR = process.env.XHH_DATA_DIR
+  ? path.resolve(process.env.XHH_DATA_DIR)
+  : path.resolve(process.cwd(), 'data');
 export const PROJECTS_DIR = path.join(DATA_DIR, 'projects');
 export const TTS_CACHE_DIR = path.join(DATA_DIR, 'tts-cache');
 export const EXPORTS_DIR = path.join(DATA_DIR, 'exports');
+export const BGM_DIR = path.join(DATA_DIR, 'bgm');
+export const DRAFTS_DIR = path.join(DATA_DIR, 'drafts');
 export const CHARACTERS_FILE = path.join(DATA_DIR, 'characters.json');
 /** Danh sách id nhân vật mẫu đã từng đưa vào thư viện (để thêm nhân vật mẫu mới mà không hồi sinh nhân vật bạn đã xóa) */
 const SEEN_PRESETS_FILE = path.join(DATA_DIR, 'characters-seen-presets.json');
 /** Nhân vật mẫu thêm sau bản đầu tiên — thư viện cũ chưa có */
 const LATER_PRESET_IDS = ['tuong_quan', 'nu_tuong', 'linh_tay_son', 'linh_nha_thanh', 'tuong_nha_thanh', 'su_than', 'hoang_hau', 'dan_lang'];
+
+/** Ghi JSON an toàn qua file tạm + rename để tránh hỏng file khi ghi chồng hoặc tắt ngang */
+export async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+  const content = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  try {
+    await fs.writeFile(tmpPath, content, 'utf8');
+    await fs.rename(tmpPath, filePath);
+  } catch (err) {
+    await fs.unlink(tmpPath).catch(() => {});
+    throw err;
+  }
+}
+
+export const MASKED_SECRET_PREFIX = '••••••••';
+const SECRET_SETTING_KEYS: (keyof AiSettings)[] = [
+  'geminiApiKey',
+  'claudeApiKey',
+  'openaiApiKey',
+  'azureSpeechKey',
+  'elevenlabsApiKey',
+];
+
+export function isMaskedSecret(val: unknown): boolean {
+  return typeof val === 'string' && val.startsWith(MASKED_SECRET_PREFIX);
+}
+
+export function maskSecret(val?: string): string {
+  const s = (val || '').trim();
+  if (!s) return '';
+  const tail = s.length > 4 ? s.slice(-4) : '';
+  return `${MASKED_SECRET_PREFIX}${tail}`;
+}
+
+export function maskSettingsForClient(settings: AiSettings): AiSettings {
+  const copy: AiSettings = { ...settings };
+  for (const k of SECRET_SETTING_KEYS) {
+    const raw = copy[k];
+    if (typeof raw === 'string' && raw.trim()) {
+      (copy as any)[k] = maskSecret(raw);
+    }
+  }
+  return copy;
+}
 
 async function mergeNewCharacterPresets(): Promise<void> {
   let seen: string[];
@@ -27,9 +76,9 @@ async function mergeNewCharacterPresets(): Promise<void> {
   if (fresh.length > 0) {
     const current: CharacterDef[] = JSON.parse(await fs.readFile(CHARACTERS_FILE, 'utf8'));
     const add = fresh.filter((c) => !current.some((x) => x.id === c.id));
-    if (add.length > 0) await fs.writeFile(CHARACTERS_FILE, JSON.stringify([...current, ...add], null, 2), 'utf8');
+    if (add.length > 0) await writeJsonAtomic(CHARACTERS_FILE, [...current, ...add]);
   }
-  await fs.writeFile(SEEN_PRESETS_FILE, JSON.stringify(CHARACTER_PRESETS.map((c) => c.id)), 'utf8');
+  await writeJsonAtomic(SEEN_PRESETS_FILE, CHARACTER_PRESETS.map((c) => c.id));
 }
 export const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 export const CHANNEL_PROFILE_FILE = path.join(DATA_DIR, 'channel-profile.json');
@@ -47,6 +96,9 @@ export const DEFAULT_SETTINGS: AiSettings = {
   ttsProvider: 'edge',
   azureSpeechKey: '',
   azureSpeechRegion: 'southeastasia',
+  openaiTtsVoice: 'alloy',
+  elevenlabsApiKey: '',
+  elevenlabsVoiceId: 'EXAVITQu4vr4xnSDxMaL',
 };
 
 export const DEFAULT_CHANNEL_PROFILE: ChannelProfile = {
@@ -65,44 +117,51 @@ export const DEFAULT_CHANNEL_PROFILE: ChannelProfile = {
   updatedAt: new Date().toISOString(),
 };
 
-export async function ensureDataDirs(): Promise<void> {
-  await fs.mkdir(PROJECTS_DIR, { recursive: true });
-  await fs.mkdir(TTS_CACHE_DIR, { recursive: true });
-  await fs.mkdir(EXPORTS_DIR, { recursive: true });
+let initPromise: Promise<void> | null = null;
 
-  // Seed demo projects if projects folder is empty
-  const existing = await fs.readdir(PROJECTS_DIR);
-  if (existing.filter((f) => f.endsWith('.json')).length === 0) {
-    for (const proj of DEMO_PROJECTS) {
-      await saveProject(proj);
-    }
-  }
+export function ensureDataDirs(): Promise<void> {
+  if (!initPromise) {
+    initPromise = (async () => {
+      await fs.mkdir(PROJECTS_DIR, { recursive: true });
+      await fs.mkdir(TTS_CACHE_DIR, { recursive: true });
+      await fs.mkdir(EXPORTS_DIR, { recursive: true });
+      await fs.mkdir(BGM_DIR, { recursive: true });
 
-  // Seed characters library
-  try {
-    await fs.access(CHARACTERS_FILE);
-  } catch {
-    await fs.writeFile(CHARACTERS_FILE, JSON.stringify(CHARACTER_PRESETS, null, 2), 'utf8');
-  }
-  await mergeNewCharacterPresets();
+      // Seed demo projects if projects folder is empty
+      const existing = await fs.readdir(PROJECTS_DIR);
+      if (existing.filter((f) => f.endsWith('.json')).length === 0) {
+        for (const proj of DEMO_PROJECTS) {
+          await saveProject(proj);
+        }
+      }
 
-  // Seed settings
-  try {
-    await fs.access(SETTINGS_FILE);
-  } catch {
-    await fs.writeFile(SETTINGS_FILE, JSON.stringify(DEFAULT_SETTINGS, null, 2), 'utf8');
-  }
+      // Seed characters library
+      try {
+        await fs.access(CHARACTERS_FILE);
+      } catch {
+        await writeJsonAtomic(CHARACTERS_FILE, CHARACTER_PRESETS);
+      }
+      await mergeNewCharacterPresets();
 
-  // Seed channel profile
-  try {
-    await fs.access(CHANNEL_PROFILE_FILE);
-  } catch {
-    await fs.writeFile(
-      CHANNEL_PROFILE_FILE,
-      JSON.stringify(DEFAULT_CHANNEL_PROFILE, null, 2),
-      'utf8'
-    );
+      // Seed settings
+      try {
+        await fs.access(SETTINGS_FILE);
+      } catch {
+        await writeJsonAtomic(SETTINGS_FILE, DEFAULT_SETTINGS);
+      }
+
+      // Seed channel profile
+      try {
+        await fs.access(CHANNEL_PROFILE_FILE);
+      } catch {
+        await writeJsonAtomic(CHANNEL_PROFILE_FILE, DEFAULT_CHANNEL_PROFILE);
+      }
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
   }
+  return initPromise;
 }
 
 export async function listProjects(): Promise<
@@ -162,11 +221,7 @@ export async function saveProject(project: MovieProject): Promise<MovieProject> 
     id: safeId,
     updatedAt: new Date().toISOString(),
   };
-  await fs.writeFile(
-    path.join(PROJECTS_DIR, `${safeId}.json`),
-    JSON.stringify(updated, null, 2),
-    'utf8'
-  );
+  await writeJsonAtomic(path.join(PROJECTS_DIR, `${safeId}.json`), updated);
   return updated;
 }
 
@@ -187,7 +242,7 @@ export async function listCharacters(): Promise<CharacterDef[]> {
 }
 
 export async function saveCharacters(chars: CharacterDef[]): Promise<CharacterDef[]> {
-  await fs.writeFile(CHARACTERS_FILE, JSON.stringify(chars, null, 2), 'utf8');
+  await writeJsonAtomic(CHARACTERS_FILE, chars);
   return chars;
 }
 
@@ -197,15 +252,26 @@ export async function getSettings(): Promise<AiSettings> {
   const merged: AiSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
   if (merged.geminiModel === 'gemini-2.5-flash') {
     merged.geminiModel = 'gemini-3.5-flash-lite';
-    await fs.writeFile(SETTINGS_FILE, JSON.stringify(merged, null, 2), 'utf8');
+    await writeJsonAtomic(SETTINGS_FILE, merged);
   }
+  if (!merged.geminiApiKey && process.env.GEMINI_API_KEY) merged.geminiApiKey = process.env.GEMINI_API_KEY;
+  if (!merged.claudeApiKey && process.env.CLAUDE_API_KEY) merged.claudeApiKey = process.env.CLAUDE_API_KEY;
+  if (!merged.openaiApiKey && process.env.OPENAI_API_KEY) merged.openaiApiKey = process.env.OPENAI_API_KEY;
+  if (!merged.azureSpeechKey && process.env.AZURE_SPEECH_KEY) merged.azureSpeechKey = process.env.AZURE_SPEECH_KEY;
+  if (!merged.elevenlabsApiKey && process.env.ELEVENLABS_API_KEY) merged.elevenlabsApiKey = process.env.ELEVENLABS_API_KEY;
   return merged;
 }
 
 export async function saveSettings(settings: Partial<AiSettings>): Promise<AiSettings> {
   const current = await getSettings();
-  const next = { ...current, ...settings };
-  await fs.writeFile(SETTINGS_FILE, JSON.stringify(next, null, 2), 'utf8');
+  const cleaned: Partial<AiSettings> = { ...settings };
+  for (const k of SECRET_SETTING_KEYS) {
+    if (isMaskedSecret(cleaned[k])) {
+      delete cleaned[k];
+    }
+  }
+  const next = { ...current, ...cleaned };
+  await writeJsonAtomic(SETTINGS_FILE, next);
   return next;
 }
 
@@ -224,6 +290,6 @@ export async function saveChannelProfile(
     ...patch,
     updatedAt: new Date().toISOString(),
   };
-  await fs.writeFile(CHANNEL_PROFILE_FILE, JSON.stringify(next, null, 2), 'utf8');
+  await writeJsonAtomic(CHANNEL_PROFILE_FILE, next);
   return next;
 }

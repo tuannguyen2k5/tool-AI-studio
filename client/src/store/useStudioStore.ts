@@ -8,7 +8,7 @@ import type {
   NicheId,
   Scene,
 } from '@shared/types';
-import { getProjectDuration, getSceneBounds, type SelectionState } from '@shared/engine/renderFrame';
+import { getProjectDuration, getSceneBounds, type SelectionState } from '@shared/engine/timeline';
 import { DEMO_PROJECTS } from '@shared/demos/sampleProjects';
 import { pickNextDiverseBackground } from '@shared/utils/backgroundDiversifier';
 import { api, type ProjectSummary } from '../api/client';
@@ -23,6 +23,7 @@ export type MainTab =
   | 'characters'
   | 'playbook'
   | 'batch'
+  | 'autopilot'
   | 'calendar'
   | 'analytics';
 
@@ -73,6 +74,7 @@ interface StudioState {
   helpModalOpen: boolean;
   directorModalOpen: boolean;
   shortsModalOpen: boolean;
+  aiArtModalOpen: boolean;
   /** null = tự động (thu gọn khi ở Studio), true/false = người dùng đã chọn */
   sidebarCollapsed: boolean | null;
   mobileNavOpen: boolean;
@@ -90,6 +92,8 @@ interface StudioState {
 
   undo: () => void;
   redo: () => void;
+  commitHistorySnapshot: (snapshot: MovieProject) => void;
+  reorderScene: (fromIdx: number, toIdx: number) => void;
 
   setCurrentTime: (t: number) => void;
   setSelectedSceneIndex: (idx: number) => void;
@@ -116,6 +120,7 @@ interface StudioState {
   setHelpModalOpen: (open: boolean) => void;
   setDirectorModalOpen: (open: boolean) => void;
   setShortsModalOpen: (open: boolean) => void;
+  setAiArtModalOpen: (open: boolean) => void;
   toggleSidebar: (currentlyCollapsed: boolean) => void;
   setMobileNavOpen: (open: boolean) => void;
   setPendingCreateTopic: (
@@ -128,6 +133,25 @@ interface StudioState {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleSave(
+  set: (partial: Partial<StudioState>) => void,
+  get: () => StudioState
+) {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      const saved = await api.saveProject(get().project);
+      set({
+        saveStatus: 'saved',
+        lastSavedText: formatHHMM(saved.project.updatedAt),
+      });
+      get().refreshProjectsList().catch(() => {});
+    } catch {
+      set({ saveStatus: 'unsaved' });
+    }
+  }, 900);
+}
 
 function formatHHMM(iso?: string): string {
   const d = iso ? new Date(iso) : new Date();
@@ -166,6 +190,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   helpModalOpen: false,
   directorModalOpen: false,
   shortsModalOpen: false,
+  aiArtModalOpen: false,
   sidebarCollapsed: readSidebarPref(),
   mobileNavOpen: false,
   pendingCreateTopic: null,
@@ -242,19 +267,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       future: pushHistory ? [] : state.future,
       saveStatus: 'saving',
     });
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-      try {
-        const saved = await api.saveProject(get().project);
-        set({
-          saveStatus: 'saved',
-          lastSavedText: formatHHMM(saved.project.updatedAt),
-        });
-        get().refreshProjectsList().catch(() => {});
-      } catch {
-        set({ saveStatus: 'unsaved' });
-      }
-    }, 900);
+    scheduleSave(set, get);
   },
 
   mutateProject: (fn, pushHistory = true) => {
@@ -262,6 +275,23 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     fn(next);
     next.updatedAt = new Date().toISOString();
     get().setProject(next, pushHistory);
+  },
+
+  commitHistorySnapshot: (snapshot) => {
+    set((state) => ({
+      past: [...state.past.slice(-49), snapshot],
+      future: [],
+    }));
+  },
+
+  reorderScene: (fromIdx, toIdx) => {
+    const total = get().project.scenes.length;
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= total || toIdx >= total) return;
+    get().mutateProject((draft) => {
+      const [moved] = draft.scenes.splice(fromIdx, 1);
+      if (moved) draft.scenes.splice(toIdx, 0, moved);
+    }, true);
+    set({ selectedSceneIndex: toIdx });
   },
 
   undo: () => {
@@ -272,7 +302,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       project: prev,
       past: past.slice(0, -1),
       future: [project, ...future.slice(0, 49)],
+      saveStatus: 'saving',
     });
+    scheduleSave(set, get);
   },
 
   redo: () => {
@@ -283,7 +315,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       project: next,
       past: [...past.slice(-49), project],
       future: future.slice(1),
+      saveStatus: 'saving',
     });
+    scheduleSave(set, get);
   },
 
   setCurrentTime: (t) => {
@@ -484,6 +518,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setHelpModalOpen: (open) => set({ helpModalOpen: open }),
   setDirectorModalOpen: (open) => set({ directorModalOpen: open }),
   setShortsModalOpen: (open) => set({ shortsModalOpen: open }),
+  setAiArtModalOpen: (open) => set({ aiArtModalOpen: open }),
   toggleSidebar: (currentlyCollapsed) => {
     const next = !currentlyCollapsed;
     try {

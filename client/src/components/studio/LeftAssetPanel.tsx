@@ -13,26 +13,33 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
+import type { CustomBackgroundSpec } from '@shared/types';
 import { BACKGROUND_CATALOG, drawBackground } from '@shared/engine/backgrounds';
 import { CHARACTER_PRESETS } from '@shared/engine/characters';
 import { PROP_CATALOG } from '@shared/engine/props';
 import { DEMO_PROJECTS } from '@shared/demos/sampleProjects';
-import { getSceneBounds } from '@shared/engine/renderFrame';
+import { getSceneBounds } from '@shared/engine/timeline';
 import { diversifyProjectBackgrounds } from '@shared/utils/backgroundDiversifier';
+import { useShallow } from 'zustand/react/shallow';
 import { useStudioStore } from '../../store/useStudioStore';
+import { resizeImageFileToDataUrl } from '../../utils/imageCache';
 import { api } from '../../api/client';
 
 type LeftTab = 'projects' | 'actors' | 'backgrounds' | 'props' | 'text';
 
-const BgThumb: React.FC<{ bgId: string; active: boolean }> = ({ bgId, active }) => {
+const BgThumb = React.memo<{
+  bgId: string;
+  active: boolean;
+  customBackgrounds?: Record<string, CustomBackgroundSpec>;
+}>(({ bgId, active, customBackgrounds }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const cvs = ref.current;
     if (!cvs) return;
     const ctx = cvs.getContext('2d');
     if (!ctx) return;
-    drawBackground(ctx as any, bgId, cvs.width, cvs.height, 1.2, 'day', 'handdrawn');
-  }, [bgId]);
+    drawBackground(ctx as any, bgId, cvs.width, cvs.height, 1.2, 'day', 'handdrawn', 'none', customBackgrounds);
+  }, [bgId, customBackgrounds]);
   return (
     <canvas
       ref={ref}
@@ -41,12 +48,13 @@ const BgThumb: React.FC<{ bgId: string; active: boolean }> = ({ bgId, active }) 
       className={`w-full h-14 rounded object-cover border ${active ? 'border-amber-400' : 'border-slate-700'}`}
     />
   );
-};
+});
 
 export const LeftAssetPanel: React.FC = () => {
   const [tab, setTab] = useState<LeftTab>('projects');
   const [bgCategory, setBgCategory] = useState<string>('Tất cả');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const propImgInputRef = useRef<HTMLInputElement | null>(null);
   const {
     projectsList,
     project,
@@ -58,8 +66,24 @@ export const LeftAssetPanel: React.FC = () => {
     setProject,
     mutateProject,
     setActiveTab,
+    setAiArtModalOpen,
     showToast,
-  } = useStudioStore();
+  } = useStudioStore(
+    useShallow((s) => ({
+      projectsList: s.projectsList,
+      project: s.project,
+      charactersLibrary: s.charactersLibrary,
+      selectedSceneIndex: s.selectedSceneIndex,
+      currentTimeSec: s.currentTimeSec,
+      openProjectById: s.openProjectById,
+      deleteProjectById: s.deleteProjectById,
+      setProject: s.setProject,
+      mutateProject: s.mutateProject,
+      setActiveTab: s.setActiveTab,
+      setAiArtModalOpen: s.setAiArtModalOpen,
+      showToast: s.showToast,
+    }))
+  );
 
   const currentScene = project.scenes[selectedSceneIndex];
   const bounds = getSceneBounds(project);
@@ -405,6 +429,12 @@ export const LeftAssetPanel: React.FC = () => {
         {tab === 'backgrounds' && (
           <div className="space-y-2">
             <button
+              onClick={() => setAiArtModalOpen(true)}
+              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 font-semibold cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> AI vẽ nền & nhân vật theo kịch bản
+            </button>
+            <button
               onClick={() => {
                 const diversified = diversifyProjectBackgrounds(project);
                 setProject(diversified, true);
@@ -415,6 +445,42 @@ export const LeftAssetPanel: React.FC = () => {
             >
               <Shuffle className="w-3.5 h-3.5" /> Tự đa dạng bối cảnh ({BACKGROUND_CATALOG.length} nền)
             </button>
+
+            {Object.values(project.customBackgrounds ?? {}).length > 0 && (
+              <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+                  ✨ Bối cảnh AI đã vẽ ({Object.values(project.customBackgrounds ?? {}).length})
+                </div>
+                {Object.values(project.customBackgrounds ?? {}).map((bg) => {
+                  const active = currentScene?.backgroundId === bg.id;
+                  return (
+                    <button
+                      key={bg.id}
+                      onClick={() =>
+                        mutateProject((draft) => {
+                          if (draft.scenes[selectedSceneIndex]) {
+                            draft.scenes[selectedSceneIndex].backgroundId = bg.id;
+                          }
+                        })
+                      }
+                      className={`w-full p-1.5 rounded-lg border text-left transition cursor-pointer ${
+                        active
+                          ? 'bg-sky-500/15 border-sky-400'
+                          : 'bg-[#0b0e14] border-slate-800 hover:border-slate-600'
+                      }`}
+                    >
+                      <BgThumb bgId={bg.id} active={active} customBackgrounds={project.customBackgrounds} />
+                      <div className="mt-1 flex items-center justify-between">
+                        <span className="font-medium text-[11px] text-slate-200 truncate">
+                          ✨ {bg.name}
+                        </span>
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">AI vẽ</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-1">
               {['Tất cả', ...Array.from(new Set(BACKGROUND_CATALOG.map((b) => b.category)))].map(
@@ -476,6 +542,47 @@ export const LeftAssetPanel: React.FC = () => {
             <div className="text-[11px] text-slate-400 mb-1">
               Thêm đồ vật / biểu đồ vào cảnh tại kim chạy:
             </div>
+            <button
+              onClick={() => propImgInputRef.current?.click()}
+              disabled={!currentScene}
+              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-semibold cursor-pointer disabled:opacity-40"
+            >
+              <Upload className="w-3.5 h-3.5" /> Chèn ảnh tư liệu (PNG/JPG)
+            </button>
+            <input
+              ref={propImgInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file || !currentScene) return;
+                try {
+                  const dataUrl = await resizeImageFileToDataUrl(file, 640);
+                  const label = file.name.replace(/\.[^.]+$/, '').slice(0, 28);
+                  mutateProject((draft) => {
+                    const sc = draft.scenes[selectedSceneIndex];
+                    sc.props.push({
+                      id: `prp_img_${Date.now().toString(36)}`,
+                      propId: 'anh_tu_lieu',
+                      label,
+                      imageDataUrl: dataUrl,
+                      x: 0.5,
+                      y: 0.45,
+                      scale: 1.15,
+                      startTime: Number(Math.min(Math.max(0, sc.duration - 1.5), localT).toFixed(2)),
+                      duration: Math.min(3.5, sc.duration),
+                      sfx: 'pop',
+                      entrance: 'pop',
+                    });
+                  });
+                  showToast('Đã chèn ảnh tư liệu vào cảnh!');
+                } catch (err: any) {
+                  showToast(err.message);
+                }
+              }}
+            />
             {PROP_CATALOG.map((p) => (
               <button
                 key={p.id}

@@ -53,6 +53,7 @@ export const ScriptAndEvalView: React.FC = () => {
   } = useStudioStore();
 
   const [ttsBusy, setTtsBusy] = useState(false);
+  const [ttsProgress, setTtsProgress] = useState('');
   const [aiEvalBusy, setAiEvalBusy] = useState(false);
   const [aiFeedback, setAiFeedback] = useState<string>('');
   const [expandingSceneId, setExpandingSceneId] = useState<string | null>(null);
@@ -64,8 +65,11 @@ export const ScriptAndEvalView: React.FC = () => {
 
   const handleSynthAll = async () => {
     setTtsBusy(true);
+    setTtsProgress('Đang tạo giọng...');
     try {
-      const res = await api.synthesizeProject(project, true);
+      const res = await api.synthesizeProjectStream(project, true, (done, total) => {
+        setTtsProgress(`Đang tạo giọng ${done}/${total}...`);
+      });
       setProject(res.project, true);
       if (res.failedCount && res.failedCount > 0) {
         showToast(
@@ -78,6 +82,7 @@ export const ScriptAndEvalView: React.FC = () => {
       showToast(`Lỗi TTS: ${err.message}`);
     } finally {
       setTtsBusy(false);
+      setTtsProgress('');
     }
   };
 
@@ -307,7 +312,7 @@ export const ScriptAndEvalView: React.FC = () => {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 <Mic className="w-3.5 h-3.5" />
-                {ttsBusy ? 'Đang tạo giọng...' : 'Tạo toàn bộ giọng đọc TTS'}
+                {ttsBusy ? ttsProgress || 'Đang tạo giọng...' : 'Tạo toàn bộ giọng đọc TTS'}
               </button>
               <button
                 onClick={handleCreateShortCut}

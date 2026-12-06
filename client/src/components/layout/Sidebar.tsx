@@ -1,6 +1,8 @@
 import React from 'react';
 import { Film, Keyboard, PanelLeftClose, PanelLeftOpen, Settings, X } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useStudioStore } from '../../store/useStudioStore';
+import { preloadTab } from '../../utils/tabPreload';
 import { NAV_GROUPS } from './navConfig';
 
 interface SidebarProps {
@@ -19,7 +21,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobile = false }) =
     setHelpModalOpen,
     setMobileNavOpen,
     aiSettings,
-  } = useStudioStore();
+  } = useStudioStore(
+    useShallow((s) => ({
+      activeTab: s.activeTab,
+      setActiveTab: s.setActiveTab,
+      channelProfile: s.channelProfile,
+      toggleSidebar: s.toggleSidebar,
+      setSettingsModalOpen: s.setSettingsModalOpen,
+      setHelpModalOpen: s.setHelpModalOpen,
+      setMobileNavOpen: s.setMobileNavOpen,
+      aiSettings: s.aiSettings,
+    }))
+  );
 
   const planApplied = Boolean(channelProfile?.beginnerPlanAppliedAt);
   const hasAiKey = Boolean(
@@ -40,7 +53,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobile = false }) =
     >
       {/* Brand */}
       <div className={`h-14 shrink-0 flex items-center gap-2.5 border-b border-slate-800/90 ${narrow ? 'justify-center px-2' : 'px-4'}`}>
-        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 shadow shrink-0">
+        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 shadow shrink-0" aria-hidden="true">
           <Film className="w-4 h-4" />
         </div>
         {!narrow && (
@@ -81,9 +94,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobile = false }) =
                   <li key={item.id}>
                     <button
                       onClick={() => setActiveTab(item.id)}
+                      onMouseEnter={() => preloadTab(item.id)}
+                      onFocus={() => preloadTab(item.id)}
                       title={narrow ? `${item.label} — ${item.description}` : item.description}
+                      aria-label={narrow ? item.label : undefined}
                       aria-current={active ? 'page' : undefined}
-                      className={`relative w-full flex items-center gap-2.5 rounded-lg text-sm transition cursor-pointer ${
+                      className={`relative w-full flex items-center gap-2.5 rounded-lg text-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
                         narrow ? 'justify-center h-10' : 'px-2.5 py-2'
                       } ${
                         active
@@ -92,9 +108,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobile = false }) =
                       }`}
                     >
                       {active && (
-                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-amber-400" />
+                        <span aria-hidden="true" className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-amber-400" />
                       )}
-                      <span className={active ? 'text-amber-300' : 'text-slate-400'}>{item.icon}</span>
+                      <span aria-hidden="true" className={active ? 'text-amber-300' : 'text-slate-400'}>{item.icon}</span>
                       {!narrow && <span className="flex-1 text-left truncate">{item.label}</span>}
                       {showNew &&
                         (narrow ? (
@@ -116,11 +132,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobile = false }) =
         <button
           onClick={() => setSettingsModalOpen(true)}
           title="Cài đặt AI (Gemini / Claude / OpenAI)"
-          className={`w-full flex items-center gap-2.5 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-slate-800/70 cursor-pointer ${
+          aria-label={narrow ? 'Cài đặt AI' : undefined}
+          className={`w-full flex items-center gap-2.5 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
             narrow ? 'justify-center h-10' : 'px-2.5 py-2'
           }`}
         >
-          <span className="relative text-slate-400">
+          <span className="relative text-slate-400" aria-hidden="true">
             <Settings className="w-[18px] h-[18px]" />
             <span
               className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ${hasAiKey ? 'bg-emerald-400' : 'bg-amber-400'}`}
@@ -138,22 +155,26 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobile = false }) =
         <button
           onClick={() => setHelpModalOpen(true)}
           title="Hướng dẫn nhanh & phím tắt"
-          className={`w-full flex items-center gap-2.5 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-slate-800/70 cursor-pointer ${
+          aria-label={narrow ? 'Hướng dẫn & phím tắt' : undefined}
+          className={`w-full flex items-center gap-2.5 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
             narrow ? 'justify-center h-10' : 'px-2.5 py-2'
           }`}
         >
-          <Keyboard className="w-[18px] h-[18px] text-slate-400" />
+          <Keyboard aria-hidden="true" className="w-[18px] h-[18px] text-slate-400" />
           {!narrow && <span className="flex-1 text-left">Hướng dẫn & phím tắt</span>}
         </button>
         {!mobile && (
           <button
             onClick={() => toggleSidebar(collapsed)}
             title={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-            className={`w-full flex items-center gap-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-slate-800/70 cursor-pointer ${
+            aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            className={`w-full flex items-center gap-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
               narrow ? 'justify-center h-10' : 'px-2.5 py-2'
             }`}
           >
-            {collapsed ? <PanelLeftOpen className="w-[18px] h-[18px]" /> : <PanelLeftClose className="w-[18px] h-[18px]" />}
+            <span aria-hidden="true">
+              {collapsed ? <PanelLeftOpen className="w-[18px] h-[18px]" /> : <PanelLeftClose className="w-[18px] h-[18px]" />}
+            </span>
             {!narrow && <span className="flex-1 text-left">Thu gọn</span>}
           </button>
         )}

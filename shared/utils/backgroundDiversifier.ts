@@ -5,16 +5,25 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const PHRASE_REGEX_CACHE = new Map<string, RegExp>();
+
 /**
  * Matches a whole word or multi-word phrase using Unicode-aware boundaries
  * so "cá" never falsely matches "các", and "ngủ" never matches "ngắn ngủi".
  */
 export function hasWholePhrase(text: string, phrase: string): boolean {
   if (!text || !phrase) return false;
-  const re = new RegExp(
-    `(^|[^\\p{L}\\p{N}_])${escapeRegex(phrase.trim())}($|[^\\p{L}\\p{N}_])`,
-    'iu'
-  );
+  const trimmed = phrase.trim();
+  if (!trimmed) return false;
+  const cacheKey = trimmed.toLowerCase();
+  let re = PHRASE_REGEX_CACHE.get(cacheKey);
+  if (!re) {
+    re = new RegExp(
+      `(^|[^\\p{L}\\p{N}_])${escapeRegex(trimmed)}($|[^\\p{L}\\p{N}_])`,
+      'iu'
+    );
+    PHRASE_REGEX_CACHE.set(cacheKey, re);
+  }
   return re.test(text);
 }
 

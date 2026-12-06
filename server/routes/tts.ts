@@ -42,8 +42,44 @@ ttsRouter.post('/record', async (req, res) => {
 });
 
 ttsRouter.post('/synthesize-project', async (req, res) => {
+  const { project, autoFitDuration = true, persist = true } = req.body ?? {};
+  const useSse = req.headers.accept?.includes('text/event-stream');
+
+  if (useSse) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    const send = (event: string, data: unknown) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    if (!project) {
+      send('error', { error: 'Thiếu dữ liệu phim.' });
+      res.end();
+      return;
+    }
+    try {
+      const updated = await synthesizeProjectTts(project, autoFitDuration, (done, total, text) => {
+        send('progress', { done, total, text });
+      });
+      const meta = updated.__ttsMeta;
+      delete updated.__ttsMeta;
+      if (persist) {
+        await saveProject(updated);
+      }
+      send('done', {
+        project: updated,
+        totalCount: meta?.totalCount ?? 0,
+        failedCount: meta?.failedCount ?? 0,
+      });
+      res.end();
+    } catch (err: any) {
+      send('error', { error: err?.message || 'Lỗi tạo giọng đọc.' });
+      res.end();
+    }
+    return;
+  }
+
   try {
-    const { project, autoFitDuration = true, persist = true } = req.body;
     if (!project) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
 
     const updated = await synthesizeProjectTts(project, autoFitDuration);

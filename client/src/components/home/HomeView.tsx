@@ -1,21 +1,25 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
   Clapperboard,
+  Download,
   FileText,
   Mic,
   Rocket,
   Search,
   Sparkles,
   Trash2,
+  Upload,
   Video,
   Wand2,
 } from 'lucide-react';
 import type { ContentPlanItem } from '@shared/types';
 import { NICHE_PACKS } from '@shared/niches/nichePacks';
 import { PLATFORM_TARGET_LABELS, THIRTY_DAY_PLAN } from '@shared/playbook/channelPlaybook';
+import { useShallow } from 'zustand/react/shallow';
 import { useStudioStore } from '../../store/useStudioStore';
+import { api } from '../../api/client';
 import { formatMMSS } from '../layout/TopBar';
 
 export const FORMAT_META: Record<ContentPlanItem['format'], { label: string; short: string; cls: string }> = {
@@ -57,8 +61,21 @@ export const HomeView: React.FC = () => {
     setExportModalOpen,
     setPendingCreateTopic,
     showToast,
-  } = useStudioStore();
+  } = useStudioStore(
+    useShallow((s) => ({
+      projectsList: s.projectsList,
+      project: s.project,
+      channelProfile: s.channelProfile,
+      openProjectById: s.openProjectById,
+      deleteProjectById: s.deleteProjectById,
+      setActiveTab: s.setActiveTab,
+      setExportModalOpen: s.setExportModalOpen,
+      setPendingCreateTopic: s.setPendingCreateTopic,
+      showToast: s.showToast,
+    }))
+  );
   const [query, setQuery] = useState('');
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const planApplied = Boolean(channelProfile?.beginnerPlanAppliedAt);
   const queue = channelProfile?.contentQueue ?? [];
@@ -174,16 +191,45 @@ export const HomeView: React.FC = () => {
           <section className="xl:col-span-2 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-sm font-bold text-white">Dự án của bạn</h3>
-              <label className="relative">
-                <Search className="w-4 h-4 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => importInputRef.current?.click()}
+                  className="ui-btn ui-btn-secondary text-xs px-3 py-1.5"
+                  title="Nhập file .json dự án đã sao lưu"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Nhập dự án (.json)
+                </button>
                 <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Tìm dự án…"
-                  className="ui-input pl-8 py-1.5 w-56"
-                  aria-label="Tìm dự án"
+                  ref={importInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    try {
+                      const raw = await file.text();
+                      const res = await api.importJsonScript(raw, {});
+                      await openProjectById(res.project.id);
+                      setActiveTab('studio');
+                      showToast(`Đã nhập dự án "${res.project.title}"!`);
+                    } catch (err: any) {
+                      showToast(`Lỗi nhập dự án: ${err.message}`);
+                    }
+                  }}
                 />
-              </label>
+                <label className="relative">
+                  <Search className="w-4 h-4 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Tìm dự án…"
+                    className="ui-input pl-8 py-1.5 w-48 sm:w-56"
+                    aria-label="Tìm dự án"
+                  />
+                </label>
+              </div>
             </div>
             {filtered.length === 0 ? (
               <div className="ui-card p-8 text-center space-y-3">
@@ -238,6 +284,30 @@ export const HomeView: React.FC = () => {
                           </button>
                           <button onClick={() => openProject(p.id, 'studio')} className="ui-btn ui-btn-secondary text-xs px-2.5 py-1">
                             Mở Studio <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={async () => {
+                              try {
+                                const res = await api.getProject(p.id);
+                                const blob = new Blob([JSON.stringify(res.project, null, 2)], {
+                                  type: 'application/json',
+                                });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = `${p.id}.json`;
+                                a.click();
+                                URL.revokeObjectURL(url);
+                                showToast('Đã tải bản sao lưu .json!');
+                              } catch (err: any) {
+                                showToast(err.message);
+                              }
+                            }}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-sky-400 hover:bg-slate-800 cursor-pointer"
+                            title="Sao lưu dự án (.json)"
+                            aria-label={`Sao lưu dự án ${p.title}`}
+                          >
+                            <Download className="w-4 h-4" />
                           </button>
                           <button
                             onClick={async () => {

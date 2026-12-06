@@ -45,6 +45,7 @@ export const CreateMovieView: React.FC = () => {
   const [dialogueDensity, setDialogueDensity] = useState<DialogueDensity>('medium');
   const [mode, setMode] = useState<'api' | 'free'>('api');
   const [director, setDirector] = useState<DirectorIntensity | 'off' | 'auto'>('auto');
+  const [autoDesignVisuals, setAutoDesignVisuals] = useState(true);
   const directorValue: DirectorIntensity | 'off' =
     director === 'auto' ? (aspectRatio === '9:16' ? 'energetic' : 'balanced') : director;
 
@@ -129,6 +130,7 @@ export const CreateMovieView: React.FC = () => {
           dialogueDensity,
           notes,
           director: directorValue,
+          autoDesignVisuals,
         }),
       });
 
@@ -397,6 +399,22 @@ export const CreateMovieView: React.FC = () => {
                   className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200"
                 />
               </div>
+              <label className="sm:col-span-2 flex items-start gap-2.5 p-2.5 rounded-lg bg-sky-500/5 border border-sky-500/30 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoDesignVisuals}
+                  onChange={(e) => setAutoDesignVisuals(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="font-semibold text-sky-200 block">
+                    ✨ AI tự phân tích kịch bản để thiết kế nhân vật & tự vẽ bối cảnh riêng
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Sau khi viết kịch bản xong, họa sĩ AI sẽ vẽ các bối cảnh vector & tùy biến trang phục/phụ kiện nhân vật khớp với nội dung phim.
+                  </span>
+                </span>
+              </label>
             </div>
 
             {mode === 'api' ? (

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Captions,
+  ChevronUp,
   EarOff,
   Frame,
   Mic,
@@ -13,7 +14,14 @@ import {
   StepForward,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
+import type { CaptionPosition, CaptionSize, CaptionStyle } from '@shared/types';
+import {
+  CAPTION_ACCENT_PRESETS,
+  CAPTION_STYLE_CATALOG,
+  getCaptionStyleMeta,
+} from '@shared/engine/captions';
 import {
   getProjectDuration,
   getSceneBounds,
@@ -21,15 +29,39 @@ import {
   locateSceneAtTime,
   renderMovieFrame,
 } from '@shared/engine/renderFrame';
+import { useShallow } from 'zustand/react/shallow';
 import { getResolution } from '@shared/engine/styleUtils';
 import { useStudioStore } from '../../store/useStudioStore';
 import { studioAudio } from '../../utils/audioPlayer';
+import { useProjectImages } from '../../utils/imageCache';
 import { api } from '../../api/client';
 
 function formatTimecode(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${String(m).padStart(2, '0')}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+}
+
+/** Vẽ khung vùng an toàn Shorts / TikTok / Reels khi xem trước (không xuất vào MP4). */
+function drawSafeZoneOverlay(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
+  ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  // Cột nút Like / Bình luận / Chia sẻ bên phải
+  ctx.fillRect(w * 0.83, h * 0.42, w * 0.17, h * 0.42);
+  ctx.strokeRect(w * 0.83, h * 0.42, w * 0.17, h * 0.42);
+  // Thanh tên kênh & caption dưới đáy
+  ctx.fillRect(0, h * 0.84, w, h * 0.16);
+  ctx.strokeRect(0, h * 0.84, w, h * 0.16);
+  // Thanh trên cùng
+  ctx.fillRect(0, 0, w, h * 0.08);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
+  ctx.fillText('Vùng nút Like/Sub (tránh đặt chữ)', w * 0.44, h * 0.405);
+  ctx.fillText('Vùng tiêu đề Shorts/TikTok', w * 0.04, h * 0.875);
+  ctx.restore();
 }
 
 export const StageCanvas: React.FC = () => {
@@ -41,11 +73,17 @@ export const StageCanvas: React.FC = () => {
     startNormY: number;
     origX: number;
     origY: number;
+    preDragProject: typeof project;
+    moved: boolean;
   } | null>(null);
   const [syncingTts, setSyncingTts] = useState(false);
+  const [ttsProgressText, setTtsProgressText] = useState('');
+  const [captionPickerPos, setCaptionPickerPos] = useState<{ left: number; top: number } | null>(null);
   // Xem thử như người lướt Reels/TikTok: tự phát không tiếng
   const [silentPreview, setSilentPreview] = useState(false);
   const mutedBeforeSilent = useRef(false);
+  const playTimeRef = useRef(0);
+  const lastSyncMsRef = useRef(0);
 
   const {
     project,
@@ -68,24 +106,69 @@ export const StageCanvas: React.FC = () => {
     setSelection,
     mutateProject,
     setProject,
+    commitHistorySnapshot,
     showToast,
-  } = useStudioStore();
+  } = useStudioStore(
+    useShallow((s) => ({
+      project: s.project,
+      currentTimeSec: s.currentTimeSec,
+      isPlaying: s.isPlaying,
+      playbackSpeed: s.playbackSpeed,
+      muted: s.muted,
+      loopScene: s.loopScene,
+      showSafeZone: s.showSafeZone,
+      selection: s.selection,
+      selectedSceneIndex: s.selectedSceneIndex,
+      setCurrentTime: s.setCurrentTime,
+      setSelectedSceneIndex: s.setSelectedSceneIndex,
+      togglePlay: s.togglePlay,
+      setPlaying: s.setPlaying,
+      setPlaybackSpeed: s.setPlaybackSpeed,
+      toggleMuted: s.toggleMuted,
+      toggleLoopScene: s.toggleLoopScene,
+      toggleSafeZone: s.toggleSafeZone,
+      setSelection: s.setSelection,
+      mutateProject: s.mutateProject,
+      setProject: s.setProject,
+      commitHistorySnapshot: s.commitHistorySnapshot,
+      showToast: s.showToast,
+    }))
+  );
 
+  const imageCache = useProjectImages(project);
   const totalDuration = Math.max(0.5, getProjectDuration(project));
   const res = getResolution(project.aspectRatio, 0.75); // crisp 1440x810 or 810x1440 preview
 
-  // Playback loop via requestAnimationFrame
+  // Vẽ 60fps trực tiếp lên Canvas khi đang phát, chỉ sync Zustand ~80ms/lần để tránh re-render React 60fps
   useEffect(() => {
     if (!isPlaying) return;
     let rafId = 0;
     let lastTs = performance.now();
+    playTimeRef.current = useStudioStore.getState().currentTimeSec;
+    lastSyncMsRef.current = lastTs;
+
+    const drawFrame = (t: number, st: ReturnType<typeof useStudioStore.getState>) => {
+      const cvs = canvasRef.current;
+      const ctx = cvs?.getContext('2d');
+      if (!ctx) return;
+      renderMovieFrame(ctx as any, st.project, t, {
+        width: res.width,
+        height: res.height,
+        selection: st.selection,
+        interactive: true,
+        imageCache,
+      });
+      if (st.showSafeZone && st.project.aspectRatio === '9:16') {
+        drawSafeZoneOverlay(ctx, res.width, res.height);
+      }
+    };
 
     const step = (now: number) => {
       const dt = ((now - lastTs) / 1000) * playbackSpeed;
       lastTs = now;
       const state = useStudioStore.getState();
       const total = Math.max(0.5, getProjectDuration(state.project));
-      let nextT = state.currentTimeSec + dt;
+      let nextT = playTimeRef.current + dt;
 
       if (state.loopScene) {
         const bounds = getSceneBounds(state.project);
@@ -95,57 +178,48 @@ export const StageCanvas: React.FC = () => {
           studioAudio.startPlayback(state.project, state.muted, state.playbackSpeed);
         }
       } else if (nextT >= total) {
+        playTimeRef.current = total;
         state.setCurrentTime(total);
         state.setPlaying(false);
         return;
       }
 
-      state.setCurrentTime(nextT);
+      playTimeRef.current = nextT;
+      drawFrame(nextT, state);
       studioAudio.tick(state.project, nextT, state.muted, state.playbackSpeed);
+      if (now - lastSyncMsRef.current >= 80) {
+        lastSyncMsRef.current = now;
+        state.setCurrentTime(nextT);
+      }
       rafId = requestAnimationFrame(step);
     };
 
     rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [isPlaying, playbackSpeed]);
+    return () => {
+      cancelAnimationFrame(rafId);
+      useStudioStore.getState().setCurrentTime(playTimeRef.current);
+    };
+  }, [isPlaying, playbackSpeed, res.width, res.height, imageCache]);
 
-  // Render canvas whenever state updates
+  // Render canvas whenever state updates (paused or scrubbing)
   useEffect(() => {
     const cvs = canvasRef.current;
     if (!cvs) return;
     const ctx = cvs.getContext('2d');
     if (!ctx) return;
-    renderMovieFrame(ctx as any, project, currentTimeSec, {
+    renderMovieFrame(ctx as any, project, isPlaying ? playTimeRef.current : currentTimeSec, {
       width: res.width,
       height: res.height,
       selection,
       interactive: true,
+      imageCache,
     });
 
     // Draw non-destructive Shorts / TikTok 9:16 Safe-Zone guides in preview only
     if (showSafeZone && project.aspectRatio === '9:16') {
-      const w = res.width;
-      const h = res.height;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 6]);
-      // Right-side like/comment/share buttons zone
-      ctx.fillRect(w * 0.83, h * 0.42, w * 0.17, h * 0.42);
-      ctx.strokeRect(w * 0.83, h * 0.42, w * 0.17, h * 0.42);
-      // Bottom channel/title/caption bar zone
-      ctx.fillRect(0, h * 0.84, w, h * 0.16);
-      ctx.strokeRect(0, h * 0.84, w, h * 0.16);
-      // Top UI bar zone
-      ctx.fillRect(0, 0, w, h * 0.08);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-      ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
-      ctx.fillText('Vùng nút Like/Sub (tránh đặt chữ)', w * 0.46, h * 0.41);
-      ctx.fillText('Vùng tiêu đề Shorts/TikTok', w * 0.04, h * 0.875);
-      ctx.restore();
+      drawSafeZoneOverlay(ctx, res.width, res.height);
     }
-  }, [project, currentTimeSec, selection, showSafeZone, res.width, res.height]);
+  }, [project, currentTimeSec, isPlaying, selection, showSafeZone, res.width, res.height, imageCache]);
 
   const toNormCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -192,6 +266,8 @@ export const StageCanvas: React.FC = () => {
         startNormY: ny,
         origX,
         origY,
+        preDragProject: JSON.parse(JSON.stringify(project)),
+        moved: false,
       };
       e.currentTarget.setPointerCapture(e.pointerId);
     }
@@ -203,6 +279,7 @@ export const StageCanvas: React.FC = () => {
     const { nx, ny } = toNormCoords(e);
     const dx = nx - drag.startNormX;
     const dy = ny - drag.startNormY;
+    if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) drag.moved = true;
     let targetX = Math.max(0.05, Math.min(0.95, drag.origX + dx));
     let targetY = Math.max(0.08, Math.min(0.97, drag.origY + dy));
     // Soft center snap
@@ -234,13 +311,20 @@ export const StageCanvas: React.FC = () => {
   };
 
   const handlePointerUp = () => {
+    const drag = dragRef.current;
     dragRef.current = null;
+    if (drag?.moved) {
+      commitHistorySnapshot(drag.preDragProject);
+    }
   };
 
   const handleSyncVoiceAll = async () => {
     setSyncingTts(true);
+    setTtsProgressText('Đang đọc...');
     try {
-      const res = await api.synthesizeProject(project, true);
+      const res = await api.synthesizeProjectStream(project, true, (done, total) => {
+        setTtsProgressText(`${done}/${total}`);
+      });
       setProject(res.project, true);
       if (res.failedCount && res.failedCount > 0) {
         showToast(
@@ -253,6 +337,7 @@ export const StageCanvas: React.FC = () => {
       showToast(`Lỗi tạo giọng đọc: ${err.message}`);
     } finally {
       setSyncingTts(false);
+      setTtsProgressText('');
     }
   };
 
@@ -362,7 +447,7 @@ export const StageCanvas: React.FC = () => {
             <SkipForward className="w-3.5 h-3.5" />
           </button>
 
-          <span className="ml-2 font-mono text-xs text-slate-200 whitespace-nowrap">
+          <span className="ml-2 font-mono tabular-nums text-xs text-slate-200 whitespace-nowrap">
             {formatTimecode(currentTimeSec)} <span className="text-slate-500">/ {formatTimecode(totalDuration)}</span>
           </span>
 
@@ -418,7 +503,7 @@ export const StageCanvas: React.FC = () => {
             title="Tạo giọng đọc TTS miễn phí cho toàn bộ phim"
           >
             <Mic className="w-3.5 h-3.5 text-amber-400" />
-            <span>{syncingTts ? 'Đang đọc...' : 'Giọng & nhịp'}</span>
+            <span>{syncingTts ? ttsProgressText || 'Đang đọc...' : 'Giọng & nhịp'}</span>
           </button>
 
           <button
@@ -444,9 +529,33 @@ export const StageCanvas: React.FC = () => {
                 ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
                 : 'bg-slate-800 border-slate-700 text-slate-400'
             }`}
+            title="Bật hoặc tắt hiển thị phụ đề"
           >
             <Captions className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Phụ đề</span>
+          </button>
+
+          <button
+            onClick={(e) => {
+              if (captionPickerPos) {
+                setCaptionPickerPos(null);
+                return;
+              }
+              const rect = e.currentTarget.getBoundingClientRect();
+              setCaptionPickerPos({
+                left: Math.max(12, Math.min(window.innerWidth - 360, rect.right - 340)),
+                top: Math.max(60, rect.top - 360),
+              });
+            }}
+            className={`flex items-center gap-1 px-2 py-1 rounded border cursor-pointer ${
+              captionPickerPos
+                ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500'
+            }`}
+            title="Đổi kiểu phụ đề (8 kiểu), cỡ chữ, vị trí & màu nhấn"
+          >
+            <span className="max-w-[90px] truncate">{getCaptionStyleMeta(project.captionStyle).short}</span>
+            <ChevronUp className="w-3 h-3" />
           </button>
 
           {project.aspectRatio === '9:16' && (
@@ -465,6 +574,136 @@ export const StageCanvas: React.FC = () => {
           )}
         </div>
       </div>
+
+      {captionPickerPos && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setCaptionPickerPos(null)} />
+          <div
+            style={{ left: `${captionPickerPos.left}px`, top: `${captionPickerPos.top}px` }}
+            className="fixed z-50 w-[340px] bg-[#141923] border border-slate-700 rounded-xl shadow-2xl p-3 text-xs space-y-3"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+              <span className="font-bold text-amber-300">Kiểu phụ đề ({CAPTION_STYLE_CATALOG.length} kiểu)</span>
+              <button onClick={() => setCaptionPickerPos(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-0.5">
+              {CAPTION_STYLE_CATALOG.map((st) => {
+                const active = (project.captionStyle ?? 'classic') === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    onClick={() =>
+                      mutateProject((d) => {
+                        d.captionStyle = st.id as CaptionStyle;
+                        d.showSubtitles = true;
+                      })
+                    }
+                    title={st.description}
+                    className={`text-left px-2.5 py-1.5 rounded-lg border cursor-pointer transition ${
+                      active
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                        : 'bg-[#0b0e14] border-slate-800 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="font-semibold truncate">{st.title}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{st.description}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800">
+              <div>
+                <div className="text-[10px] text-slate-400 mb-1">Vị trí</div>
+                <div className="grid grid-cols-3 gap-1">
+                  {([
+                    ['bottom', 'Dưới'],
+                    ['middle', 'Giữa'],
+                    ['top', 'Trên'],
+                  ] as [CaptionPosition, string][]).map(([val, lbl]) => {
+                    const active = (project.captionConfig?.position ?? 'bottom') === val;
+                    return (
+                      <button
+                        key={val}
+                        onClick={() =>
+                          mutateProject((d) => {
+                            d.captionConfig = { ...(d.captionConfig ?? {}), position: val };
+                          })
+                        }
+                        className={`py-1 rounded border text-[10px] cursor-pointer ${
+                          active
+                            ? 'bg-sky-500/20 border-sky-400 text-sky-300 font-semibold'
+                            : 'bg-[#0b0e14] border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400 mb-1">Cỡ chữ</div>
+                <div className="grid grid-cols-3 gap-1">
+                  {([
+                    ['sm', 'Nhỏ'],
+                    ['md', 'Vừa'],
+                    ['lg', 'Lớn'],
+                  ] as [CaptionSize, string][]).map(([val, lbl]) => {
+                    const active = (project.captionConfig?.size ?? 'md') === val;
+                    return (
+                      <button
+                        key={val}
+                        onClick={() =>
+                          mutateProject((d) => {
+                            d.captionConfig = { ...(d.captionConfig ?? {}), size: val };
+                          })
+                        }
+                        className={`py-1 rounded border text-[10px] cursor-pointer ${
+                          active
+                            ? 'bg-sky-500/20 border-sky-400 text-sky-300 font-semibold'
+                            : 'bg-[#0b0e14] border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
+              <span className="text-[10px] text-slate-400">Màu nhấn:</span>
+              <div className="flex items-center gap-1.5">
+                {CAPTION_ACCENT_PRESETS.map((p) => {
+                  const active =
+                    (project.captionConfig?.accentColor ||
+                      getCaptionStyleMeta(project.captionStyle).defaultAccent) === p.color;
+                  return (
+                    <button
+                      key={p.color}
+                      onClick={() =>
+                        mutateProject((d) => {
+                          d.captionConfig = { ...(d.captionConfig ?? {}), accentColor: p.color };
+                        })
+                      }
+                      title={p.label}
+                      style={{ backgroundColor: p.color }}
+                      className={`w-4 h-4 rounded-full cursor-pointer ${
+                        active ? 'ring-2 ring-white ring-offset-1 ring-offset-[#141923]' : 'opacity-80 hover:opacity-100'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };

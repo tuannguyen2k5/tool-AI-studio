@@ -9,7 +9,7 @@ import type { AspectRatio, BatchItem, ExportJobState, MovieProject, NicheId } fr
 import { NICHE_PACKS } from '../../shared/niches/nichePacks.js';
 import { applyBrandKit } from '../../shared/brand/brandKit.js';
 import { buildAspectVariant, otherAspect } from '../../shared/utils/formatVariants.js';
-import { DATA_DIR, getChannelProfile, saveChannelProfile, saveProject } from '../utils/storage.js';
+import { DATA_DIR, getChannelProfile, saveChannelProfile, saveProject, writeJsonAtomic } from '../utils/storage.js';
 import { generateFullMovieWithAi } from './aiService.js';
 import { synthesizeProjectTts } from './ttsService.js';
 import { exportManager } from './exportService.js';
@@ -41,6 +41,8 @@ class BatchQueue {
   private loaded = false;
   private running = false;
   private stopRequested = false;
+  private persistChain: Promise<void> = Promise.resolve();
+  private persistScheduled = false;
 
   private async load() {
     if (this.loaded) return;
@@ -57,9 +59,19 @@ class BatchQueue {
     }
   }
 
-  private async persist() {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(QUEUE_FILE, JSON.stringify(this.items, null, 2), 'utf8');
+  private persist(): Promise<void> {
+    if (this.persistScheduled) return this.persistChain;
+    this.persistScheduled = true;
+    this.persistChain = this.persistChain
+      .then(async () => {
+        this.persistScheduled = false;
+        const snapshot = JSON.parse(JSON.stringify(this.items)) as BatchItem[];
+        await writeJsonAtomic(QUEUE_FILE, snapshot);
+      })
+      .catch(() => {
+        this.persistScheduled = false;
+      });
+    return this.persistChain;
   }
 
   private patch(id: string, p: Partial<BatchItem>) {

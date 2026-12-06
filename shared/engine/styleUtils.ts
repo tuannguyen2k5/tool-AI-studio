@@ -63,6 +63,7 @@ export interface CanvasCtx2D {
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   strokeText(text: string, x: number, y: number, maxWidth?: number): void;
   measureText(text: string): { width: number };
+  drawImage?(image: any, dx: number, dy: number, dw?: number, dh?: number): void;
   fillStyle: string | CanvasGradientLike;
   strokeStyle: string | CanvasGradientLike;
   lineWidth: number;

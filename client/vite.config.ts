@@ -27,5 +27,27 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, 'dist'),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const norm = id.replace(/\\/g, '/');
+          if (
+            norm.includes('/node_modules/react/') ||
+            norm.includes('/node_modules/react-dom/') ||
+            norm.includes('/node_modules/scheduler/') ||
+            norm.includes('/node_modules/zustand/')
+          ) {
+            return 'vendor-react';
+          }
+          if (norm.includes('/node_modules/lucide-react/')) {
+            return 'vendor-icons';
+          }
+          if (norm.includes('/shared/engine/') && !norm.endsWith('/shared/engine/timeline.ts')) {
+            return 'shared-engine';
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

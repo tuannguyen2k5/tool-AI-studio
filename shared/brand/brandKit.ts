@@ -144,8 +144,15 @@ export function removeBrandKit(input: MovieProject): MovieProject {
   return project;
 }
 
-/** Logo chìm: vòng tròn chữ tắt + @handle, mờ nhẹ, tránh vùng nút của Shorts/TikTok. */
-export function drawBrandWatermark(ctx: CanvasCtx2D, kit: BrandKit, w: number, h: number, vertical: boolean): void {
+/** Logo chìm: ảnh PNG thật (nếu có) hoặc vòng tròn chữ tắt + @handle, mờ nhẹ, tránh vùng nút của Shorts/TikTok. */
+export function drawBrandWatermark(
+  ctx: CanvasCtx2D,
+  kit: BrandKit,
+  w: number,
+  h: number,
+  vertical: boolean,
+  imageCache?: Map<string, unknown>
+): void {
   if (!kit.watermark) return;
   const unit = Math.min(w, h);
   const r = unit * (vertical ? 0.036 : 0.032);
@@ -166,15 +173,28 @@ export function drawBrandWatermark(ctx: CanvasCtx2D, kit: BrandKit, w: number, h
   ctx.fillStyle = 'rgba(15,23,42,0.55)';
   drawRoundedRectPath(ctx, x, y, boxW, boxH, r);
   ctx.fill();
-  ctx.fillStyle = kit.primaryColor;
-  ctx.beginPath();
-  ctx.arc(x + r, y + r, r * 0.86, 0, Math.PI * 2);
-  ctx.fill();
+
+  const logoImg = kit.logoImageDataUrl ? imageCache?.get(kit.logoImageDataUrl) : undefined;
+  if (logoImg && ctx.drawImage) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x + r, y + r, r * 0.86, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(logoImg, x + r * 0.14, y + r * 0.14, r * 1.72, r * 1.72);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = kit.primaryColor;
+    ctx.beginPath();
+    ctx.arc(x + r, y + r, r * 0.86, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = getFontString(r * (kit.logoText.length > 2 ? 0.62 : 0.8), '800');
+    ctx.fillText(kit.logoText.slice(0, 3), x + r, y + r + 1);
+  }
   ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = getFontString(r * (kit.logoText.length > 2 ? 0.62 : 0.8), '800');
-  ctx.fillText(kit.logoText.slice(0, 3), x + r, y + r + 1);
   ctx.textAlign = 'left';
   ctx.font = getFontString(fontPx, '800');
   ctx.fillText(kit.handle, x + r * 2 + r * 0.35, y + r + 1);

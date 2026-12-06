@@ -4,7 +4,7 @@ import {
   synthesizeBgmSamples,
   synthesizeSfxSamples,
 } from '@shared/audio/proceduralAudio';
-import { getSceneBounds } from '@shared/engine/renderFrame';
+import { getSceneBounds } from '@shared/engine/timeline';
 
 class StudioAudioEngine {
   private ctx: AudioContext | null = null;
@@ -12,6 +12,8 @@ class StudioAudioEngine {
   private bgmGain: GainNode | null = null;
   private bgmPresetLoaded: BgmPreset | null = null;
   private bgmBuffer: AudioBuffer | null = null;
+  private customBgmEl: HTMLAudioElement | null = null;
+  private customBgmUrlLoaded: string | null = null;
   private sfxBuffers = new Map<SfxId, AudioBuffer>();
   private ttsElements = new Map<string, HTMLAudioElement>();
   private triggeredKeys = new Set<string>();
@@ -38,6 +40,9 @@ class StudioAudioEngine {
       this.bgmSource.disconnect();
       this.bgmSource = null;
     }
+    if (this.customBgmEl) {
+      this.customBgmEl.pause();
+    }
     for (const el of this.ttsElements.values()) {
       el.pause();
     }
@@ -49,6 +54,18 @@ class StudioAudioEngine {
     this.stopAll();
     if (muted) return;
     try {
+      if (project.customBgmUrl) {
+        if (!this.customBgmEl || this.customBgmUrlLoaded !== project.customBgmUrl) {
+          this.customBgmEl = new Audio(project.customBgmUrl);
+          this.customBgmEl.loop = true;
+          this.customBgmUrlLoaded = project.customBgmUrl;
+        }
+        this.customBgmEl.volume = Math.min(1, Math.max(0, (project.bgmVolume ?? 0.35) * 0.55));
+        this.customBgmEl.currentTime = 0;
+        this.customBgmEl.play().catch(() => {});
+        return;
+      }
+
       const ctx = this.ensureContext();
       if (project.bgm && project.bgm !== 'none') {
         if (this.bgmPresetLoaded !== project.bgm || !this.bgmBuffer) {
@@ -94,6 +111,20 @@ class StudioAudioEngine {
       const sc = project.scenes[i];
       const sb = bounds[i];
       if (!sb) continue;
+      if (
+        (project.transitionSfx ?? true) &&
+        i > 0 &&
+        (sc.transition ?? project.defaultTransition ?? 'fade') !== 'cut' &&
+        globalTimeSec >= sb.startSec &&
+        globalTimeSec < sb.startSec + 0.18
+      ) {
+        const trKey = `tr_sfx_${sc.id}`;
+        if (!this.triggeredKeys.has(trKey)) {
+          this.triggeredKeys.add(trKey);
+          this.playSfx('whoosh');
+        }
+      }
+
       if (globalTimeSec < sb.startSec - 0.2 || globalTimeSec > sb.endSec + 0.2) continue;
       const localT = globalTimeSec - sb.startSec;
 
@@ -142,6 +173,10 @@ class StudioAudioEngine {
     }
 
     // Smooth auto-ducking during preview
+    if (this.customBgmEl && project.customBgmUrl) {
+      const targetVol = (project.bgmVolume ?? 0.35) * (speakingNow ? 0.16 : 0.55);
+      this.customBgmEl.volume = Math.min(1, Math.max(0, targetVol));
+    }
     if (this.bgmGain && this.ctx) {
       const target = (project.bgmVolume ?? 0.35) * (speakingNow ? 0.14 : 0.45);
       this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
@@ -175,7 +210,19 @@ class StudioAudioEngine {
   public playTtsUrl(url: string, speed = 1): void {
     let el = this.ttsElements.get(url);
     if (!el) {
+      if (this.ttsElements.size >= 40) {
+        const oldestKey = this.ttsElements.keys().next().value;
+        if (oldestKey) {
+          const oldest = this.ttsElements.get(oldestKey);
+          oldest?.pause();
+          this.ttsElements.delete(oldestKey);
+        }
+      }
       el = new Audio(url);
+      this.ttsElements.set(url, el);
+    } else {
+      // Refresh LRU position
+      this.ttsElements.delete(url);
       this.ttsElements.set(url, el);
     }
     el.currentTime = 0;

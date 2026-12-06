@@ -1,12 +1,12 @@
 import type { MovieProject } from '../types.js';
-import { getSceneBounds } from '../engine/renderFrame.js';
+import { getSceneBounds } from '../engine/timeline.js';
 
 function formatSrtTime(sec: number): string {
-  const clamped = Math.max(0, sec);
-  const hours = Math.floor(clamped / 3600);
-  const mins = Math.floor((clamped % 3600) / 60);
-  const secs = Math.floor(clamped % 60);
-  const ms = Math.round((clamped - Math.floor(clamped)) * 1000);
+  const totalMs = Math.round(Math.max(0, sec) * 1000);
+  const hours = Math.floor(totalMs / 3_600_000);
+  const mins = Math.floor((totalMs % 3_600_000) / 60_000);
+  const secs = Math.floor((totalMs % 60_000) / 1000);
+  const ms = totalMs % 1000;
   const pad = (n: number, len = 2) => String(n).padStart(len, '0');
   return `${pad(hours)}:${pad(mins)}:${pad(secs)},${pad(ms, 3)}`;
 }

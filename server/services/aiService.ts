@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { AiSettings, AiShotPlan, CharacterDef, FactCheckReport, MovieProject, SourceCitation } from '../../shared/types.js';
 import { buildFactCheckPrompt, listFactSentences, parseFactCheck } from '../../shared/factcheck/factCheck.js';
 import {
@@ -13,14 +14,69 @@ import {
   repairAndValidateProjectJson,
   type ScriptPromptOptions,
 } from '../../shared/utils/promptBuilder.js';
-import { getSettings } from '../utils/storage.js';
+import { DRAFTS_DIR, getSettings, writeJsonAtomic } from '../utils/storage.js';
 import { directProject } from '../../shared/director/autoDirector.js';
 import { buildShotPlanPrompt, chunkScenesForPlan, parseShotPlan } from '../../shared/director/aiShotPlan.js';
+import {
+  applyVisualDesignToProject,
+  buildVisualDesignPrompt,
+  parseVisualDesignReply,
+  type VisualDesignOptions,
+  type VisualDesignPayload,
+} from '../../shared/director/aiVisualDesigner.js';
+import { BRAND_OUTRO_ID } from '../../shared/brand/brandKit.js';
 import {
   buildPlatformCaptionsPrompt,
   parsePlatformCaptions,
   type PlatformCaptions,
 } from '../../shared/utils/platformCaptions.js';
+
+const RETRY_DELAYS_MS = [1000, 2500];
+
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  opts: { timeoutMs?: number; retries?: number } = {}
+): Promise<{ resp: Response; data: any }> {
+  const timeoutMs = opts.timeoutMs ?? 90_000;
+  const retries = opts.retries ?? 2;
+  let lastErr: unknown = null;
+
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const resp = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok) return { resp, data };
+
+      const retryable = resp.status === 429 || resp.status >= 500;
+      if (!retryable || attempt >= retries) {
+        return { resp, data };
+      }
+    } catch (err) {
+      lastErr = err;
+      if (attempt >= retries) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`Lỗi kết nối AI (hết thời gian hoặc mất mạng): ${msg}`);
+      }
+    }
+    const waitMs = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+
+  throw lastErr instanceof Error ? lastErr : new Error('Không thể kết nối máy chủ AI.');
+}
+
+function parseLenientJson<T = any>(rawText: string): T {
+  let block = extractJsonBlock(rawText);
+  // Xóa dấu phẩy dư trước } hoặc ] và ký tự điều khiển lỗi ngoài \n\r\t
+  block = block
+    .replace(/,\s*([}\]])/g, '$1')
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ' ');
+  return JSON.parse(block) as T;
+}
 
 async function applyDirector(
   project: MovieProject,
@@ -83,12 +139,11 @@ export async function callLlm(prompt: string, override?: Partial<AiSettings>): P
       if (withSearch) {
         body.tools = [{ google_search: {} }];
       }
-      const resp = await fetch(url, {
+      const { resp, data } = await fetchWithRetry(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = (await resp.json()) as any;
       return { resp, data };
     };
 
@@ -118,7 +173,7 @@ export async function callLlm(prompt: string, override?: Partial<AiSettings>): P
 
   if (provider === 'claude') {
     if (!settings.claudeApiKey) throw new Error('Chưa nhập Claude API Key trong Cài đặt AI.');
-    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    const { resp, data } = await fetchWithRetry('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -131,7 +186,6 @@ export async function callLlm(prompt: string, override?: Partial<AiSettings>): P
         messages: [{ role: 'user', content: prompt }],
       }),
     });
-    const data = (await resp.json()) as any;
     if (!resp.ok) {
       throw new Error(data?.error?.message || `Claude API lỗi ${resp.status}`);
     }
@@ -144,7 +198,7 @@ export async function callLlm(prompt: string, override?: Partial<AiSettings>): P
   if (!settings.openaiApiKey && !baseUrl.includes('localhost') && !baseUrl.includes('127.0.0.1')) {
     throw new Error('Chưa nhập OpenAI API Key trong Cài đặt AI.');
   }
-  const resp = await fetch(`${baseUrl}/chat/completions`, {
+  const { resp, data } = await fetchWithRetry(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -156,7 +210,6 @@ export async function callLlm(prompt: string, override?: Partial<AiSettings>): P
       temperature: 0.7,
     }),
   });
-  const data = (await resp.json()) as any;
   if (!resp.ok) {
     throw new Error(data?.error?.message || `OpenAI API lỗi ${resp.status}`);
   }
@@ -185,7 +238,16 @@ export async function generateFullMovieWithAi(
       parsed.project.sources = [...parsed.project.sources, ...res.sources];
     }
     onProgress?.('Đạo diễn tự động đang chia góc máy, dàn dựng diễn xuất & đạo cụ...', 90);
-    const directed = await applyDirector(parsed.project, opts, onProgress);
+    let directed = await applyDirector(parsed.project, opts, onProgress);
+    if (opts.autoDesignVisuals) {
+      try {
+        onProgress?.('Họa sĩ AI đang thiết kế nhân vật & vẽ bối cảnh riêng cho kịch bản...', 96);
+        const designed = await designProjectVisualsWithAi(directed, { scope: 'both' });
+        directed = designed.project;
+      } catch (err: any) {
+        console.warn('AI tự vẽ hình lỗi, giữ nguyên bối cảnh mặc định:', err?.message);
+      }
+    }
     onProgress?.('Hoàn tất kịch bản!', 100);
     return directed;
   }
@@ -193,10 +255,19 @@ export async function generateFullMovieWithAi(
   // Multi-chapter workflow for 10 - 25+ minute videos
   onProgress?.('Bước 1: Đang tra nguồn & lập dàn ý chia chương...', 10);
   const outlinePrompt = buildOutlinePrompt(opts);
-  const outlineRes = await callLlm(outlinePrompt);
-  const outlineJson = JSON.parse(
-    extractJsonBlock(outlineRes.text).replace(/,\s*([}\]])/g, '$1')
-  );
+  let outlineRes = await callLlm(outlinePrompt);
+  let outlineJson: any;
+  try {
+    outlineJson = parseLenientJson(outlineRes.text);
+  } catch {
+    onProgress?.('Dàn ý JSON chưa chuẩn, đang yêu cầu AI viết lại...', 12);
+    outlineRes = await callLlm(`${outlinePrompt}\n\nCHÚ Ý: Chỉ trả về 1 object JSON hợp lệ, không thêm chữ bên ngoài.`);
+    try {
+      outlineJson = parseLenientJson(outlineRes.text);
+    } catch (err: any) {
+      throw new Error(`AI trả về dàn ý JSON không hợp lệ: ${err?.message || 'Lỗi cú pháp JSON'}`);
+    }
+  }
 
   const chapters: { id: string; title: string; summary: string; targetScenes: number }[] =
     Array.isArray(outlineJson.chapters) && outlineJson.chapters.length > 0
@@ -209,6 +280,7 @@ export async function generateFullMovieWithAi(
 
   const allRawScenes: any[] = [];
   let prevSummary = '';
+  const draftPath = path.join(DRAFTS_DIR, `draft-${Date.now().toString(36)}.json`);
 
   for (let i = 0; i < chapters.length; i++) {
     const ch = chapters[i];
@@ -228,12 +300,37 @@ export async function generateFullMovieWithAi(
       dialogueDensity: opts.dialogueDensity,
       previousSummary: prevSummary,
     });
-    const chRes = await callLlm(chPrompt);
-    const chParsed = JSON.parse(extractJsonBlock(chRes.text).replace(/,\s*([}\]])/g, '$1'));
-    if (Array.isArray(chParsed.scenes)) {
-      allRawScenes.push(...chParsed.scenes);
+
+    let chParsed: any = null;
+    let lastChErr = '';
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const promptToUse =
+          attempt === 0
+            ? chPrompt
+            : `${chPrompt}\n\nCHÚ Ý: Lần trước JSON bị lỗi cú pháp (${lastChErr}). Hãy trả về duy nhất JSON thuần hợp lệ.`;
+        const chRes = await callLlm(promptToUse);
+        chParsed = parseLenientJson(chRes.text);
+        if (Array.isArray(chParsed?.scenes) && chParsed.scenes.length > 0) break;
+        lastChErr = 'Thiếu danh sách cảnh (scenes)';
+        chParsed = null;
+      } catch (err: any) {
+        lastChErr = err?.message || 'JSON không hợp lệ';
+      }
     }
+
+    if (!chParsed || !Array.isArray(chParsed.scenes)) {
+      throw new Error(`Không thể đọc kịch bản chương ${i + 1} ("${ch.title}"): ${lastChErr}`);
+    }
+
+    allRawScenes.push(...chParsed.scenes);
     prevSummary = `${ch.title}: ${ch.summary || ''}`;
+    await writeJsonAtomic(draftPath, {
+      topic: opts.topic,
+      completedChapters: i + 1,
+      totalChapters: chapters.length,
+      scenesCount: allRawScenes.length,
+    }).catch(() => {});
   }
 
   const combined = {
@@ -258,7 +355,16 @@ export async function generateFullMovieWithAi(
   if (!validated.ok) throw new Error(validated.error);
 
   onProgress?.('Đạo diễn tự động đang dàn dựng toàn bộ các chương...', 97);
-  const directed = await applyDirector(validated.project, opts, onProgress);
+  let directed = await applyDirector(validated.project, opts, onProgress);
+  if (opts.autoDesignVisuals) {
+    try {
+      onProgress?.('Họa sĩ AI đang thiết kế nhân vật & vẽ bối cảnh riêng...', 99);
+      const designed = await designProjectVisualsWithAi(directed, { scope: 'both' });
+      directed = designed.project;
+    } catch (err: any) {
+      console.warn('AI tự vẽ hình lỗi, giữ nguyên bối cảnh mặc định:', err?.message);
+    }
+  }
   onProgress?.('Hoàn tất toàn bộ các chương!', 100);
   return directed;
 }
@@ -313,4 +419,66 @@ export async function generateCharacterWithAi(description: string): Promise<Char
     throw new Error(parsed.error);
   }
   return parsed.character;
+}
+
+/**
+ * AI phân tích kịch bản để tự thiết kế nhân vật và tự vẽ bối cảnh vector riêng cho từng cảnh.
+ */
+export async function designProjectVisualsWithAi(
+  project: MovieProject,
+  opts: VisualDesignOptions
+): Promise<{
+  project: MovieProject;
+  design: VisualDesignPayload;
+  summary: { charactersCount: number; backgroundsCount: number; scenesUpdated: number };
+}> {
+  const allTargets = project.scenes
+    .filter((s) => s.id !== BRAND_OUTRO_ID && (!opts.sceneIds || opts.sceneIds.includes(s.id)))
+    .map((s) => s.id);
+
+  // Chia nhóm tối đa 8 cảnh/lượt nếu là phim dài để AI vẽ chi tiết từng bối cảnh
+  const chunkSize = 8;
+  if (opts.scope === 'characters' || allTargets.length <= chunkSize) {
+    const prompt = buildVisualDesignPrompt(project, opts);
+    const res = await callLlm(prompt);
+    const design = parseVisualDesignReply(res.text, project);
+    const applied = applyVisualDesignToProject(project, design, opts);
+    return { ...applied, design };
+  }
+
+  let curProject = project;
+  const mergedDesign: VisualDesignPayload = { characters: [], backgrounds: [], sceneAssignments: [] };
+  let totalChars = 0;
+  let totalBgs = 0;
+  let totalScenes = 0;
+
+  for (let i = 0; i < allTargets.length; i += chunkSize) {
+    const slice = allTargets.slice(i, i + chunkSize);
+    const chunkScope: VisualDesignOptions['scope'] = i === 0 ? opts.scope : 'backgrounds';
+    const chunkOpts: VisualDesignOptions = {
+      scope: chunkScope,
+      styleHint: opts.styleHint,
+      sceneIds: slice,
+    };
+    const res = await callLlm(buildVisualDesignPrompt(curProject, chunkOpts));
+    const parsed = parseVisualDesignReply(res.text, curProject);
+    const applied = applyVisualDesignToProject(curProject, parsed, chunkOpts);
+    curProject = applied.project;
+    mergedDesign.characters.push(...parsed.characters);
+    mergedDesign.backgrounds.push(...parsed.backgrounds);
+    mergedDesign.sceneAssignments.push(...parsed.sceneAssignments);
+    totalChars += applied.summary.charactersCount;
+    totalBgs += applied.summary.backgroundsCount;
+    totalScenes += applied.summary.scenesUpdated;
+  }
+
+  return {
+    project: curProject,
+    design: mergedDesign,
+    summary: {
+      charactersCount: totalChars,
+      backgroundsCount: totalBgs,
+      scenesUpdated: totalScenes,
+    },
+  };
 }

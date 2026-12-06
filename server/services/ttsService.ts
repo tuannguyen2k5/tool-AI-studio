@@ -79,11 +79,26 @@ export async function synthesizeTts(params: {
 
   await fs.mkdir(TTS_CACHE_DIR, { recursive: true });
   const settings = await getSettings().catch(() => null);
-  const useAzure = settings?.ttsProvider === 'azure';
-  if (useAzure && !settings?.azureSpeechKey?.trim()) {
+  const provider = settings?.ttsProvider || 'edge';
+  if (provider === 'azure' && !settings?.azureSpeechKey?.trim()) {
     throw new Error('Đã chọn giọng Azure nhưng chưa nhập Azure Speech Key (Cài đặt AI → Giọng đọc).');
   }
-  const hash = computeTtsHash(text, useAzure ? `azure:${voiceId}` : voiceId, rate, pitch);
+  if (provider === 'openai' && !settings?.openaiApiKey?.trim() && !(settings?.openaiBaseUrl || '').includes('localhost')) {
+    throw new Error('Đã chọn OpenAI TTS nhưng chưa nhập OpenAI API Key (Cài đặt AI).');
+  }
+  if (provider === 'elevenlabs' && !settings?.elevenlabsApiKey?.trim()) {
+    throw new Error('Đã chọn ElevenLabs nhưng chưa nhập ElevenLabs API Key (Cài đặt AI → Giọng đọc).');
+  }
+
+  const hashPrefix =
+    provider === 'edge'
+      ? voiceId
+      : provider === 'azure'
+        ? `azure:${voiceId}`
+        : provider === 'openai'
+          ? `openai:${settings?.openaiTtsVoice || 'alloy'}`
+          : `11labs:${settings?.elevenlabsVoiceId || 'EXAVITQu4vr4xnSDxMaL'}`;
+  const hash = computeTtsHash(text, hashPrefix, rate, pitch);
   const mp3Path = path.join(TTS_CACHE_DIR, `${hash}.mp3`);
   const metaPath = path.join(TTS_CACHE_DIR, `${hash}.json`);
   const audioUrl = `/media/tts/${hash}.mp3`;
@@ -108,11 +123,35 @@ export async function synthesizeTts(params: {
     // Cache miss -> generate
   }
 
-  if (useAzure) {
+  if (provider === 'azure') {
     return synthesizeAzure({
       text, voiceId, rate, pitch, hash, mp3Path, metaPath, audioUrl,
       key: settings!.azureSpeechKey!.trim(),
       region: (settings!.azureSpeechRegion || 'southeastasia').trim(),
+    });
+  }
+  if (provider === 'openai') {
+    return synthesizeOpenAiTts({
+      text,
+      voice: settings?.openaiTtsVoice || 'alloy',
+      rate,
+      hash,
+      mp3Path,
+      metaPath,
+      audioUrl,
+      apiKey: settings?.openaiApiKey || '',
+      baseUrl: settings?.openaiBaseUrl || 'https://api.openai.com/v1',
+    });
+  }
+  if (provider === 'elevenlabs') {
+    return synthesizeElevenLabsTts({
+      text,
+      voiceId: settings?.elevenlabsVoiceId || 'EXAVITQu4vr4xnSDxMaL',
+      hash,
+      mp3Path,
+      metaPath,
+      audioUrl,
+      apiKey: settings!.elevenlabsApiKey!.trim(),
     });
   }
 
@@ -205,12 +244,29 @@ export async function synthesizeProjectTts(
   let failedCount = 0;
   let lastErrorMsg = '';
 
+  const settings = await getSettings().catch(() => null);
+  const provider = settings?.ttsProvider || 'edge';
+
+  interface PreparedJob {
+    idx: number;
+    sceneIdx: number;
+    dlgIdx: number;
+    text: string;
+    voiceId: string;
+    rate: number;
+    pitch: number;
+    hash: string;
+    mp3Path: string;
+    metaPath: string;
+    audioUrl: string;
+    cached?: TtsResult;
+  }
+
+  const prepared: PreparedJob[] = [];
   for (let i = 0; i < jobs.length; i++) {
     const { sceneIdx, dlgIdx } = jobs[i];
-    const scene = cloned.scenes[sceneIdx];
-    const dlg = scene.dialogues[dlgIdx];
+    const dlg = cloned.scenes[sceneIdx].dialogues[dlgIdx];
     const charDef = cloned.characters.find((c) => c.id === dlg.characterId);
-
     const voiceId =
       dlg.voiceId ||
       (dlg.characterId === 'narrator' ? cloned.narratorVoice : charDef?.voiceId) ||
@@ -221,39 +277,218 @@ export async function synthesizeProjectTts(
       1.0;
     const pitch = dlg.pitch ?? charDef?.voicePitch ?? 0;
 
-    onProgress?.(i, jobs.length, dlg.text);
+    const hashPrefix =
+      provider === 'edge'
+        ? voiceId
+        : provider === 'azure'
+          ? `azure:${voiceId}`
+          : provider === 'openai'
+            ? `openai:${settings?.openaiTtsVoice || 'alloy'}`
+            : `11labs:${settings?.elevenlabsVoiceId || 'EXAVITQu4vr4xnSDxMaL'}`;
+    const hash = computeTtsHash(dlg.text.trim(), hashPrefix, rate, pitch);
+    const mp3Path = path.join(TTS_CACHE_DIR, `${hash}.mp3`);
+    const metaPath = path.join(TTS_CACHE_DIR, `${hash}.json`);
+    const audioUrl = `/media/tts/${hash}.mp3`;
 
+    let cached: TtsResult | undefined;
     try {
-      const res = await synthesizeTts({ text: dlg.text, voiceId, rate, pitch });
-      dlg.audioHash = res.hash;
-      dlg.audioUrl = res.audioUrl;
-      dlg.audioDuration = res.duration;
-      dlg.duration = res.duration;
-      dlg.wordTimings = res.wordTimings;
-      dlg.voiceId = voiceId;
-      dlg.rate = rate;
-      dlg.pitch = pitch;
+      const st = await fs.stat(mp3Path);
+      if (st.size > 256) {
+        const meta = JSON.parse(await fs.readFile(metaPath, 'utf8')) as {
+          duration: number;
+          wordTimings: WordTiming[];
+        };
+        cached = { hash, audioUrl, mp3Path, duration: meta.duration, wordTimings: meta.wordTimings };
+      }
+    } catch {
+      // Cache miss
+    }
+
+    prepared.push({
+      idx: i,
+      sceneIdx,
+      dlgIdx,
+      text: dlg.text.trim(),
+      voiceId,
+      rate,
+      pitch,
+      hash,
+      mp3Path,
+      metaPath,
+      audioUrl,
+      cached,
+    });
+  }
+
+  const results = new Array<TtsResult | null>(prepared.length).fill(null);
+  let completed = 0;
+
+  // 1. Gán ngay các câu đã có trong cache
+  const misses: PreparedJob[] = [];
+  for (const job of prepared) {
+    if (job.cached) {
+      results[job.idx] = job.cached;
+      completed++;
       succeededCount++;
+      onProgress?.(completed, jobs.length, job.text);
+    } else {
+      misses.push(job);
+    }
+  }
 
-      // Reflow subsequent dialogues in the same scene so they don't overlap
-      if (dlgIdx > 0) {
-        const prev = scene.dialogues[dlgIdx - 1];
-        const prevEnd = prev.startTime + (prev.audioDuration || prev.duration) + 0.25;
-        if (dlg.startTime < prevEnd) {
-          dlg.startTime = Number(prevEnd.toFixed(2));
+  // 2. Xử lý song song các câu chưa có cache
+  if (misses.length >= 2 && provider === 'edge') {
+    await fs.mkdir(TTS_CACHE_DIR, { recursive: true });
+    const pyScript = path.resolve(process.cwd(), 'server', 'scripts', 'edge_tts_gen.py');
+    const batchItems = misses.map((m) => ({
+      id: m.idx,
+      text: m.text,
+      voice: m.voiceId,
+      rate: formatRate(m.rate),
+      pitch: formatPitch(m.pitch),
+      mp3: m.mp3Path,
+      meta: m.metaPath,
+    }));
+
+    const batchStatus = new Map<number, { ok: boolean; error?: string }>();
+    await new Promise<void>((resolve, reject) => {
+      const proc = spawn('python', [pyScript], {
+        windowsHide: true,
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+      });
+      let stdoutBuf = '';
+      let errLog = '';
+      proc.stdout.on('data', (chunk: Buffer) => {
+        stdoutBuf += chunk.toString('utf8');
+        let nl = stdoutBuf.indexOf('\n');
+        while (nl >= 0) {
+          const line = stdoutBuf.slice(0, nl).trim();
+          stdoutBuf = stdoutBuf.slice(nl + 1);
+          if (line) {
+            try {
+              const ev = JSON.parse(line) as { id: number; ok: boolean; error?: string };
+              batchStatus.set(ev.id, ev);
+              completed++;
+              const match = prepared[ev.id];
+              onProgress?.(completed, jobs.length, match?.text || '');
+            } catch {
+              // ignore non-json stdout
+            }
+          }
+          nl = stdoutBuf.indexOf('\n');
+        }
+      });
+      proc.stderr.on('data', (d) => (errLog += d.toString()));
+      proc.on('close', (code) => {
+        if (code === 0 || batchStatus.size > 0) resolve();
+        else reject(new Error(`Edge TTS batch lỗi ${code}: ${errLog}`));
+      });
+      proc.on('error', reject);
+      proc.stdin.write(JSON.stringify({ batch: batchItems, concurrency: 4 }), 'utf8');
+      proc.stdin.end();
+    }).catch((err) => {
+      lastErrorMsg = err?.message || 'Edge TTS batch error';
+    });
+
+    // Đọc file mp3 + meta vừa sinh từ batch
+    for (const m of misses) {
+      const st = batchStatus.get(m.idx);
+      if (st?.ok) {
+        try {
+          const outStat = await fs.stat(m.mp3Path);
+          if (outStat.size > 256) {
+            const probedDur = await probeAudioDuration(m.mp3Path);
+            let meta = { duration: probedDur, wordTimings: [] as WordTiming[] };
+            try {
+              meta = JSON.parse(await fs.readFile(m.metaPath, 'utf8'));
+            } catch {
+              // ignore
+            }
+            const finalDuration = Math.max(
+              0.4,
+              probedDur || meta.duration || m.text.split(/\s+/).length / 2.6
+            );
+            const finalTimings =
+              meta.wordTimings && meta.wordTimings.length > 0
+                ? meta.wordTimings
+                : buildFallbackWordTimings(m.text, finalDuration);
+            await fs.writeFile(
+              m.metaPath,
+              JSON.stringify({ duration: finalDuration, wordTimings: finalTimings }),
+              'utf8'
+            );
+            results[m.idx] = {
+              hash: m.hash,
+              audioUrl: m.audioUrl,
+              mp3Path: m.mp3Path,
+              duration: finalDuration,
+              wordTimings: finalTimings,
+            };
+            succeededCount++;
+            continue;
+          }
+        } catch {
+          // fall through as failure
         }
       }
-
-      if (autoFitDuration) {
-        const end = dlg.startTime + res.duration + 0.35;
-        if (end > scene.duration) {
-          scene.duration = Number(end.toFixed(2));
-        }
-      }
-    } catch (err: any) {
       failedCount++;
-      lastErrorMsg = err?.message || 'TTS error';
-      console.warn(`TTS failed at scene ${scene.id} dialogue ${dlg.id}:`, lastErrorMsg);
+      if (st?.error) lastErrorMsg = st.error;
+    }
+  } else if (misses.length > 0) {
+    const concurrency = provider === 'edge' ? 1 : 3;
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(concurrency, misses.length) }, async () => {
+      while (cursor < misses.length) {
+        const m = misses[cursor++];
+        try {
+          const res = await synthesizeTts({
+            text: m.text,
+            voiceId: m.voiceId,
+            rate: m.rate,
+            pitch: m.pitch,
+          });
+          results[m.idx] = res;
+          succeededCount++;
+        } catch (err: any) {
+          failedCount++;
+          lastErrorMsg = err?.message || 'TTS error';
+        } finally {
+          completed++;
+          onProgress?.(completed, jobs.length, m.text);
+        }
+      }
+    });
+    await Promise.all(workers);
+  }
+
+  // 3. Áp dụng kết quả & reflow tuần tự theo từng cảnh
+  for (const job of prepared) {
+    const res = results[job.idx];
+    if (!res) continue;
+    const scene = cloned.scenes[job.sceneIdx];
+    const dlg = scene.dialogues[job.dlgIdx];
+    dlg.audioHash = res.hash;
+    dlg.audioUrl = res.audioUrl;
+    dlg.audioDuration = res.duration;
+    dlg.duration = res.duration;
+    dlg.wordTimings = res.wordTimings;
+    dlg.voiceId = job.voiceId;
+    dlg.rate = job.rate;
+    dlg.pitch = job.pitch;
+
+    if (job.dlgIdx > 0) {
+      const prev = scene.dialogues[job.dlgIdx - 1];
+      const prevEnd = prev.startTime + (prev.audioDuration || prev.duration) + 0.25;
+      if (dlg.startTime < prevEnd) {
+        dlg.startTime = Number(prevEnd.toFixed(2));
+      }
+    }
+
+    if (autoFitDuration) {
+      const end = dlg.startTime + res.duration + 0.35;
+      if (end > scene.duration) {
+        scene.duration = Number(end.toFixed(2));
+      }
     }
   }
 
@@ -427,4 +662,83 @@ export async function testAzureSpeech(key: string, region: string, voiceId = 'vi
   });
   if (!resp.ok) throw new Error(resp.status === 401 ? 'Sai khóa hoặc sai vùng (region).' : `Azure Speech lỗi ${resp.status}.`);
   return (await resp.arrayBuffer()).byteLength;
+}
+
+async function synthesizeOpenAiTts(p: {
+  text: string;
+  voice: string;
+  rate: number;
+  hash: string;
+  mp3Path: string;
+  metaPath: string;
+  audioUrl: string;
+  apiKey: string;
+  baseUrl: string;
+}): Promise<TtsResult> {
+  const cleanBase = p.baseUrl.replace(/\/+$/, '');
+  const resp = await fetch(`${cleanBase}/audio/speech`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(p.apiKey ? { Authorization: `Bearer ${p.apiKey}` } : {}),
+    },
+    body: JSON.stringify({
+      model: 'tts-1',
+      input: p.text,
+      voice: p.voice || 'alloy',
+      speed: Math.max(0.5, Math.min(2, p.rate || 1)),
+      response_format: 'mp3',
+    }),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`OpenAI TTS lỗi ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+  const buf = Buffer.from(await resp.arrayBuffer());
+  if (buf.length <= 256) throw new Error('OpenAI TTS trả về file rỗng.');
+  await fs.writeFile(p.mp3Path, buf);
+  const duration = Math.max(0.4, await probeAudioDuration(p.mp3Path));
+  const segments = await detectSpeechSegments(p.mp3Path, duration).catch(() => [{ start: 0, end: duration }]);
+  const wordTimings = alignWordsToSegments(p.text, segments);
+  await fs.writeFile(p.metaPath, JSON.stringify({ duration, wordTimings }), 'utf8');
+  return { hash: p.hash, audioUrl: p.audioUrl, mp3Path: p.mp3Path, duration, wordTimings };
+}
+
+async function synthesizeElevenLabsTts(p: {
+  text: string;
+  voiceId: string;
+  hash: string;
+  mp3Path: string;
+  metaPath: string;
+  audioUrl: string;
+  apiKey: string;
+}): Promise<TtsResult> {
+  const resp = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(p.voiceId)}`,
+    {
+      method: 'POST',
+      headers: {
+        'xi-api-key': p.apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'audio/mpeg',
+      },
+      body: JSON.stringify({
+        text: p.text,
+        model_id: 'eleven_multilingual_v2',
+        voice_settings: { stability: 0.5, similarity_boost: 0.75 },
+      }),
+    }
+  );
+  if (!resp.ok) {
+    const detail = resp.status === 401 ? 'sai API key ElevenLabs' : await resp.text().catch(() => '');
+    throw new Error(`ElevenLabs TTS lỗi ${resp.status}: ${detail.slice(0, 200)}`);
+  }
+  const buf = Buffer.from(await resp.arrayBuffer());
+  if (buf.length <= 256) throw new Error('ElevenLabs trả về file rỗng.');
+  await fs.writeFile(p.mp3Path, buf);
+  const duration = Math.max(0.4, await probeAudioDuration(p.mp3Path));
+  const segments = await detectSpeechSegments(p.mp3Path, duration).catch(() => [{ start: 0, end: duration }]);
+  const wordTimings = alignWordsToSegments(p.text, segments);
+  await fs.writeFile(p.metaPath, JSON.stringify({ duration, wordTimings }), 'utf8');
+  return { hash: p.hash, audioUrl: p.audioUrl, mp3Path: p.mp3Path, duration, wordTimings };
 }

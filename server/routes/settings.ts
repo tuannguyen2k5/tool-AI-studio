@@ -2,28 +2,50 @@ import { Router } from 'express';
 import {
   getChannelProfile,
   getSettings,
+  isMaskedSecret,
+  maskSettingsForClient,
   saveChannelProfile,
   saveSettings,
 } from '../utils/storage.js';
 import { callLlm } from '../services/aiService.js';
 import { testAzureSpeech } from '../services/ttsService.js';
+import type { AiSettings } from '../../shared/types.js';
 
 export const settingsRouter = Router();
 
+function unmaskOverride(body: Partial<AiSettings>, current: AiSettings): Partial<AiSettings> {
+  const out: Partial<AiSettings> = { ...body };
+  const keys: (keyof AiSettings)[] = [
+    'geminiApiKey',
+    'claudeApiKey',
+    'openaiApiKey',
+    'azureSpeechKey',
+    'elevenlabsApiKey',
+  ];
+  for (const k of keys) {
+    if (isMaskedSecret(out[k])) {
+      (out as any)[k] = current[k];
+    }
+  }
+  return out;
+}
+
 settingsRouter.get('/', async (_req, res) => {
   const settings = await getSettings();
-  res.json({ settings });
+  res.json({ settings: maskSettingsForClient(settings) });
 });
 
 settingsRouter.put('/', async (req, res) => {
   const settings = await saveSettings(req.body);
-  res.json({ settings });
+  res.json({ settings: maskSettingsForClient(settings) });
 });
 
 settingsRouter.post('/test-ai', async (req, res) => {
   try {
+    const current = await getSettings();
+    const override = unmaskOverride(req.body || {}, current);
     const reply = await callLlm('Trả lời đúng 1 từ: OK', {
-      ...req.body,
+      ...override,
       geminiUseSearch: false,
     });
     res.json({ ok: true, reply: reply.text.trim() });
@@ -35,7 +57,10 @@ settingsRouter.post('/test-ai', async (req, res) => {
 settingsRouter.post('/test-tts', async (req, res) => {
   try {
     const current = await getSettings();
-    const key = String(req.body?.azureSpeechKey || current.azureSpeechKey || '').trim();
+    const rawKey = req.body?.azureSpeechKey;
+    const key = String(
+      (!rawKey || isMaskedSecret(rawKey) ? current.azureSpeechKey : rawKey) || ''
+    ).trim();
     const region = String(req.body?.azureSpeechRegion || current.azureSpeechRegion || 'southeastasia').trim();
     if (!key) return res.status(400).json({ ok: false, error: 'Chưa nhập Azure Speech Key.' });
     const bytes = await testAzureSpeech(key, region);
@@ -48,7 +73,10 @@ settingsRouter.post('/test-tts', async (req, res) => {
 settingsRouter.post('/gemini-models', async (req, res) => {
   try {
     const current = await getSettings();
-    const apiKey = (req.body?.geminiApiKey || current.geminiApiKey || '').trim();
+    const rawKey = req.body?.geminiApiKey;
+    const apiKey = String(
+      (!rawKey || isMaskedSecret(rawKey) ? current.geminiApiKey : rawKey) || ''
+    ).trim();
     if (!apiKey) {
       return res.status(400).json({ error: 'Chưa có Gemini API Key để lấy danh sách model.' });
     }

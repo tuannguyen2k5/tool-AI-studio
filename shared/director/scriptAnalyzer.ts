@@ -4,7 +4,7 @@
  * theo từ khóa. Kết quả là đầu vào cho Đạo diễn tự động (autoDirector.ts).
  */
 import type { DialogueClip, EmotionId, AnimationId, MovieProject, Scene, ShotHint } from '../types.js';
-import { getDialogueWordTimings } from '../engine/renderFrame.js';
+import { getDialogueWordTimings } from '../engine/timeline.js';
 import { hasWholePhrase } from '../utils/backgroundDiversifier.js';
 
 export type BeatType =

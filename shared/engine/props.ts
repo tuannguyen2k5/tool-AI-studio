@@ -2,6 +2,7 @@ import type { ArtStyle, NicheId, PropClip } from '../types.js';
 import {
   ART_STYLE_CONFIGS,
   type CanvasCtx2D,
+  drawRoundedRectPath,
   drawStyledCircle,
   drawStyledEllipse,
   drawStyledRect,
@@ -69,6 +70,7 @@ export interface DrawPropOptions {
   progress: number; // 0..1 within clip lifetime
   artStyle: ArtStyle;
   isSelected?: boolean;
+  imageCache?: Map<string, unknown>;
 }
 
 /** Vẽ chữ nhãn đạo cụ: tự thu nhỏ cỡ chữ (không bóp méo) cho vừa bề rộng khung. */
@@ -121,8 +123,25 @@ export function drawProp(
 
   const art = opts.artStyle;
   const stroke = ART_STYLE_CONFIGS[art].strokeColor;
+  const customImg = prop.imageDataUrl ? opts.imageCache?.get(prop.imageDataUrl) : undefined;
 
-  switch (prop.propId) {
+  if (customImg && ctx.drawImage) {
+    const iw = s * 0.96;
+    const ih = s * 0.72;
+    drawStyledRect(ctx, -iw / 2 - 4, -ih / 2 - 4, iw + 8, ih + 8, '#ffffff', art, 3, 10);
+    ctx.save();
+    drawRoundedRectPath(ctx, -iw / 2, -ih / 2, iw, ih, 8);
+    ctx.clip();
+    ctx.drawImage(customImg, -iw / 2, -ih / 2, iw, ih);
+    ctx.restore();
+    if (prop.label) {
+      drawStyledRect(ctx, -iw * 0.42, ih / 2 - s * 0.04, iw * 0.84, s * 0.18, '#0f172a', art, 1.5, 6);
+      ctx.fillStyle = '#fef08a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      fillFittedText(ctx, prop.label, 0, ih / 2 + s * 0.05, iw * 0.78, s * 0.1, 'bold', art);
+    }
+  } else switch (prop.propId) {
     case 'tien_giay_co': {
       drawStyledRect(ctx, -s * 0.42, -s * 0.24, s * 0.84, s * 0.48, '#fef08a', art, 3, 6);
       drawStyledRect(ctx, -s * 0.34, -s * 0.17, s * 0.68, s * 0.34, '#fde047', art, 1.5, 4);

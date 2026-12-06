@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { BadgeCheck, CheckCircle2, Download, FileText, Loader2, Video, X, XCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Archive, BadgeCheck, CheckCircle2, Download, FileText, Loader2, Upload, Video, X, XCircle } from 'lucide-react';
 import type { BrandKit, ExportJobState, WatermarkPosition } from '@shared/types';
 import { applyBrandKit, defaultBrandKit, removeBrandKit } from '@shared/brand/brandKit';
 import { buildAspectVariant, otherAspect } from '@shared/utils/formatVariants';
 import { useStudioStore } from '../../store/useStudioStore';
+import { resizeImageFileToDataUrl } from '../../utils/imageCache';
 import { api } from '../../api/client';
 
 const POSITION_LABELS: Record<WatermarkPosition, string> = {
@@ -86,9 +87,13 @@ export const ExportModal: React.FC = () => {
   const [fps, setFps] = useState<30 | 24>(30);
   const [burnSubtitles, setBurnSubtitles] = useState(project.showSubtitles);
   const [dualFormat, setDualFormat] = useState(false);
+  const [normalizeLoudness, setNormalizeLoudness] = useState(true);
+  const [encoder, setEncoder] = useState<'cpu' | 'auto'>('cpu');
+  const [zipping, setZipping] = useState(false);
   const [jobs, setJobs] = useState<ExportJobState[]>([]);
   const [kit, setKit] = useState<BrandKit>(() => channelProfile?.brandKit ?? defaultBrandKit(channelProfile ?? undefined));
   const [brandOpen, setBrandOpen] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setBurnSubtitles(project.showSubtitles);
@@ -120,7 +125,7 @@ export const ExportModal: React.FC = () => {
   const handleStart = async () => {
     try {
       setJobs([]);
-      const opts = { resolution, fps, burnSubtitles };
+      const opts = { resolution, fps, burnSubtitles, normalizeLoudness, encoder };
       const first = await api.startExport(project, opts);
       watchJob(first.job);
       if (dualFormat) {
@@ -130,6 +135,23 @@ export const ExportModal: React.FC = () => {
       }
     } catch (err: any) {
       showToast(err.message);
+    }
+  };
+
+  const handlePublishKit = async () => {
+    setZipping(true);
+    try {
+      const doneJobIds = jobs.filter((j) => j.status === 'done').map((j) => j.id);
+      const res = await api.createPublishKit(project, doneJobIds);
+      const a = document.createElement('a');
+      a.href = res.zipUrl;
+      a.download = res.filename;
+      a.click();
+      showToast(`Đã tạo gói đăng bài (${res.includedFiles.join(', ')})!`);
+    } catch (err: any) {
+      showToast(err.message);
+    } finally {
+      setZipping(false);
     }
   };
 
@@ -210,15 +232,37 @@ export const ExportModal: React.FC = () => {
             </div>
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={burnSubtitles}
-              disabled={anyRunning}
-              onChange={(e) => setBurnSubtitles(e.target.checked)}
-            />
-            <span className="text-slate-200">In thẳng phụ đề lên video (luôn xuất kèm file .srt riêng)</span>
-          </label>
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={burnSubtitles}
+                disabled={anyRunning}
+                onChange={(e) => setBurnSubtitles(e.target.checked)}
+              />
+              <span className="text-slate-200">In thẳng phụ đề lên video (luôn xuất kèm file .srt riêng)</span>
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={normalizeLoudness}
+                  disabled={anyRunning}
+                  onChange={(e) => setNormalizeLoudness(e.target.checked)}
+                />
+                <span className="text-slate-200">Chuẩn âm lượng -14 LUFS</span>
+              </label>
+              <select
+                value={encoder}
+                disabled={anyRunning}
+                onChange={(e) => setEncoder(e.target.value as 'cpu' | 'auto')}
+                className="bg-[#0b0e14] border border-slate-700 rounded px-2 py-1 text-slate-200"
+              >
+                <option value="cpu">Mã hóa CPU (libx264 ổn định)</option>
+                <option value="auto">Tự nhận GPU (NVENC/QSV nếu có)</option>
+              </select>
+            </div>
+          </div>
 
           <label className="flex items-start gap-2 cursor-pointer p-3 rounded-lg border border-slate-800 bg-[#0b0e14]">
             <input
@@ -345,6 +389,47 @@ export const ExportModal: React.FC = () => {
                   <input type="checkbox" checked={kit.outro} onChange={(e) => patchKit({ outro: e.target.checked })} />
                   <span className="text-slate-200">Màn kết cuối phim</span>
                 </label>
+                <div className="col-span-2 flex items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                    >
+                      <Upload className="w-3 h-3" /> {kit.logoImageDataUrl ? 'Đổi ảnh logo PNG' : 'Tải ảnh logo PNG'}
+                    </button>
+                    {kit.logoImageDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => patchKit({ logoImageDataUrl: undefined })}
+                        className="text-rose-400 hover:underline cursor-pointer"
+                      >
+                        Gỡ ảnh
+                      </button>
+                    )}
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        try {
+                          const dataUrl = await resizeImageFileToDataUrl(file, 256, true);
+                          patchKit({ logoImageDataUrl: dataUrl });
+                          showToast('Đã cập nhật logo kênh PNG!');
+                        } catch (err: any) {
+                          showToast(err.message);
+                        }
+                      }}
+                    />
+                  </div>
+                  {kit.logoImageDataUrl && (
+                    <img src={kit.logoImageDataUrl} alt="Logo" className="w-7 h-7 rounded-full object-cover border border-slate-700" />
+                  )}
+                </div>
                 <p className="col-span-2 text-[11px] text-slate-500">
                   Lưu vào hồ sơ kênh, dùng lại cho mọi phim sau. Thay đổi áp dụng ngay vào phim đang mở nếu đang gắn.
                 </p>
@@ -356,30 +441,41 @@ export const ExportModal: React.FC = () => {
             <JobCard key={j.id} job={j} />
           ))}
 
-          <div className="flex justify-end gap-2 pt-1">
-            {anyRunning ? (
-              <button
-                onClick={handleCancel}
-                className="px-4 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 font-semibold cursor-pointer"
-              >
-                Hủy xuất
-              </button>
-            ) : (
-              <>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button
+              onClick={handlePublishKit}
+              disabled={zipping || anyRunning}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-semibold cursor-pointer disabled:opacity-40"
+              title="Đóng gói Thumbnail + SRT + Metadata (+ MP4 nếu vừa xuất) thành 1 file .zip"
+            >
+              {zipping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5" />}
+              Tải gói đăng bài (.ZIP)
+            </button>
+            <div className="flex gap-2">
+              {anyRunning ? (
                 <button
-                  onClick={() => setExportModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                  onClick={handleCancel}
+                  className="px-4 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 font-semibold cursor-pointer"
                 >
-                  Đóng
+                  Hủy xuất
                 </button>
-                <button
-                  onClick={handleStart}
-                  className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
-                >
-                  {dualFormat ? 'Xuất 2 video MP4' : 'Bắt đầu xuất MP4'}
-                </button>
-              </>
-            )}
+              ) : (
+                <>
+                  <button
+                    onClick={() => setExportModalOpen(false)}
+                    className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    onClick={handleStart}
+                    className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
+                  >
+                    {dualFormat ? 'Xuất 2 video MP4' : 'Bắt đầu xuất MP4'}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

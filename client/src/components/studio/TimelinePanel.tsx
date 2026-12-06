@@ -12,29 +12,41 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import type { AtmosphereEffect, TransitionType } from '@shared/types';
-import { getProjectDuration, getSceneBounds } from '@shared/engine/renderFrame';
+import type { AtmosphereEffect, CustomBackgroundSpec, DialogueClip, TransitionType } from '@shared/types';
+import { getProjectDuration, getSceneBounds } from '@shared/engine/timeline';
 import { drawBackground } from '@shared/engine/backgrounds';
 import {
   AUTO_MIX_TRANSITIONS,
   getTransitionMeta,
   TRANSITION_CATALOG,
 } from '@shared/engine/transitions';
+import { useShallow } from 'zustand/react/shallow';
 import { useStudioStore } from '../../store/useStudioStore';
 
-const SceneThumb: React.FC<{
+const SceneThumb = React.memo<{
   bgId: string;
   timeOfDay?: 'day' | 'sunset' | 'night';
   atmosphere?: AtmosphereEffect;
-}> = ({ bgId, timeOfDay = 'day', atmosphere = 'none' }) => {
+  customBackgrounds?: Record<string, CustomBackgroundSpec>;
+}>(({ bgId, timeOfDay = 'day', atmosphere = 'none', customBackgrounds }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
     const ctx = c.getContext('2d');
     if (!ctx) return;
-    drawBackground(ctx as any, bgId, c.width, c.height, 0.5, timeOfDay, 'handdrawn', atmosphere);
-  }, [bgId, timeOfDay, atmosphere]);
+    drawBackground(
+      ctx as any,
+      bgId,
+      c.width,
+      c.height,
+      0.5,
+      timeOfDay,
+      'handdrawn',
+      atmosphere,
+      customBackgrounds
+    );
+  }, [bgId, timeOfDay, atmosphere, customBackgrounds]);
   return (
     <canvas
       ref={ref}
@@ -43,10 +55,27 @@ const SceneThumb: React.FC<{
       className="w-10 h-6 rounded object-cover border border-black/40 shrink-0"
     />
   );
-};
+});
+
+function buildWaveformBars(dlg: DialogueClip): number[] {
+  const timings = dlg.wordTimings;
+  const bars = 24;
+  if (!timings || timings.length === 0) {
+    return Array.from({ length: bars }, (_, i) => 0.25 + 0.55 * Math.abs(Math.sin(i * 1.15 + dlg.text.length)));
+  }
+  const dur = Math.max(0.4, dlg.audioDuration || dlg.duration || 2);
+  const out: number[] = [];
+  for (let i = 0; i < bars; i++) {
+    const t = ((i + 0.5) / bars) * dur;
+    const hit = timings.find((w) => t >= w.startSec && t <= w.endSec);
+    out.push(hit ? 0.45 + 0.5 * Math.abs(Math.sin(i * 1.7 + hit.word.length)) : 0.14);
+  }
+  return out;
+}
 
 export const TimelinePanel: React.FC = () => {
   const trackContainerRef = useRef<HTMLDivElement | null>(null);
+  const [dragSceneIdx, setDragSceneIdx] = useState<number | null>(null);
   const [transitionPicker, setTransitionPicker] = useState<{
     sceneIdx: number;
     leftPx: number;
@@ -55,6 +84,7 @@ export const TimelinePanel: React.FC = () => {
   const {
     project,
     currentTimeSec,
+    isPlaying,
     timelineZoom,
     snapEnabled,
     selection,
@@ -73,8 +103,49 @@ export const TimelinePanel: React.FC = () => {
     undo,
     redo,
     mutateProject,
+    commitHistorySnapshot,
+    reorderScene,
     showToast,
-  } = useStudioStore();
+  } = useStudioStore(
+    useShallow((s) => ({
+      project: s.project,
+      currentTimeSec: s.currentTimeSec,
+      isPlaying: s.isPlaying,
+      timelineZoom: s.timelineZoom,
+      snapEnabled: s.snapEnabled,
+      selection: s.selection,
+      selectedSceneIndex: s.selectedSceneIndex,
+      past: s.past,
+      future: s.future,
+      setCurrentTime: s.setCurrentTime,
+      setSelectedSceneIndex: s.setSelectedSceneIndex,
+      setTimelineZoom: s.setTimelineZoom,
+      toggleSnap: s.toggleSnap,
+      setSelection: s.setSelection,
+      splitAtPlayhead: s.splitAtPlayhead,
+      duplicateSelectedOrScene: s.duplicateSelectedOrScene,
+      deleteSelected: s.deleteSelected,
+      addEmptyScene: s.addEmptyScene,
+      undo: s.undo,
+      redo: s.redo,
+      mutateProject: s.mutateProject,
+      commitHistorySnapshot: s.commitHistorySnapshot,
+      reorderScene: s.reorderScene,
+      showToast: s.showToast,
+    }))
+  );
+
+  // Tự cuộn ngang theo kim chạy khi đang phát
+  useEffect(() => {
+    if (!isPlaying || !trackContainerRef.current) return;
+    const el = trackContainerRef.current;
+    const headPx = currentTimeSec * timelineZoom;
+    const leftEdge = el.scrollLeft;
+    const rightEdge = leftEdge + el.clientWidth;
+    if (headPx > rightEdge - 80 || headPx < leftEdge + 20) {
+      el.scrollLeft = Math.max(0, headPx - el.clientWidth * 0.25);
+    }
+  }, [currentTimeSec, isPlaying, timelineZoom]);
 
   const bounds = getSceneBounds(project);
   const totalDur = Math.max(4, getProjectDuration(project));
@@ -89,7 +160,7 @@ export const TimelinePanel: React.FC = () => {
     setCurrentTime(Math.max(0, exactX / pxPerSec));
   };
 
-  // Drag edge of scene to adjust duration
+  // Drag edge of scene to adjust duration (có lưu snapshot undo)
   const startTrimScene = (
     e: React.PointerEvent,
     sceneIdx: number,
@@ -97,8 +168,11 @@ export const TimelinePanel: React.FC = () => {
   ) => {
     e.stopPropagation();
     const startX = e.clientX;
+    const snapshot = JSON.parse(JSON.stringify(project));
+    let changed = false;
     const onMove = (ev: PointerEvent) => {
       const dx = ev.clientX - startX;
+      if (Math.abs(dx) > 2) changed = true;
       let nextDur = Math.max(1.2, Number((origDuration + dx / pxPerSec).toFixed(2)));
       if (snapEnabled) nextDur = Math.round(nextDur * 2) / 2;
       mutateProject((d) => {
@@ -108,6 +182,53 @@ export const TimelinePanel: React.FC = () => {
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      if (changed) commitHistorySnapshot(snapshot);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Kéo di chuyển hoặc co giãn clip con trong track (Chữ / Thoại / Động tác / Đồ vật)
+  const startDragClip = (
+    e: React.PointerEvent,
+    track: 'texts' | 'dialogues' | 'actions' | 'props',
+    sceneIdx: number,
+    clipId: string,
+    origStart: number,
+    origDur: number,
+    mode: 'move' | 'resize'
+  ) => {
+    e.stopPropagation();
+    const startX = e.clientX;
+    const snapshot = JSON.parse(JSON.stringify(project));
+    let changed = false;
+    const sceneDur = project.scenes[sceneIdx]?.duration ?? 4;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      if (Math.abs(dx) > 2) changed = true;
+      const dt = dx / pxPerSec;
+      mutateProject((d) => {
+        const sc = d.scenes[sceneIdx];
+        if (!sc) return;
+        const list = sc[track] as { id: string; startTime: number; duration: number }[];
+        const item = list.find((x) => x.id === clipId);
+        if (!item) return;
+        if (mode === 'move') {
+          let nextStart = Math.max(0, Math.min(Math.max(0, sceneDur - 0.3), origStart + dt));
+          if (snapEnabled) nextStart = Math.round(nextStart * 4) / 4;
+          item.startTime = Number(nextStart.toFixed(2));
+        } else {
+          let nextDur = Math.max(0.3, Math.min(sceneDur - item.startTime + 2, origDur + dt));
+          if (snapEnabled) nextDur = Math.round(nextDur * 4) / 4;
+          item.duration = Number(nextDur.toFixed(2));
+        }
+      }, false);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      if (changed) commitHistorySnapshot(snapshot);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -245,15 +366,28 @@ export const TimelinePanel: React.FC = () => {
                 return (
                   <div
                     key={sc.id}
+                    draggable
+                    onDragStart={() => setDragSceneIdx(b.sceneIndex)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragSceneIdx !== null && dragSceneIdx !== b.sceneIndex) {
+                        reorderScene(dragSceneIdx, b.sceneIndex);
+                        showToast('Đã đổi thứ tự cảnh (Ctrl+Z để hoàn tác)!');
+                      }
+                      setDragSceneIdx(null);
+                    }}
+                    onDragEnd={() => setDragSceneIdx(null)}
                     onClick={() => {
                       setSelectedSceneIndex(b.sceneIndex);
                       setSelection({ kind: 'scene', id: sc.id });
                     }}
+                    title="Kéo để đổi thứ tự cảnh"
                     style={{
                       left: `${b.startSec * pxPerSec}px`,
                       width: `${Math.max(32, b.durationSec * pxPerSec - 2)}px`,
                     }}
-                    className={`absolute top-1 bottom-1 rounded-md px-1.5 flex items-center gap-1.5 overflow-hidden border cursor-pointer ${
+                    className={`absolute top-1 bottom-1 rounded-md px-1.5 flex items-center gap-1.5 overflow-hidden border cursor-grab active:cursor-grabbing ${
                       active
                         ? 'bg-slate-800 border-amber-400 ring-1 ring-amber-400/40'
                         : 'bg-slate-900 border-slate-700 hover:border-slate-500'
@@ -263,6 +397,7 @@ export const TimelinePanel: React.FC = () => {
                       bgId={sc.backgroundId}
                       timeOfDay={sc.timeOfDay}
                       atmosphere={sc.atmosphere}
+                      customBackgrounds={project.customBackgrounds}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-[10px] font-semibold text-slate-100 truncate">
@@ -320,6 +455,9 @@ export const TimelinePanel: React.FC = () => {
                 project.scenes[b.sceneIndex].texts.map((tc) => (
                   <div
                     key={tc.id}
+                    onPointerDown={(e) =>
+                      startDragClip(e, 'texts', b.sceneIndex, tc.id, tc.startTime, tc.duration, 'move')
+                    }
                     onClick={() => {
                       setSelectedSceneIndex(b.sceneIndex);
                       setCurrentTime(b.startSec + tc.startTime + 0.05);
@@ -329,26 +467,37 @@ export const TimelinePanel: React.FC = () => {
                       left: `${(b.startSec + tc.startTime) * pxPerSec}px`,
                       width: `${Math.max(24, tc.duration * pxPerSec - 2)}px`,
                     }}
-                    className={`absolute top-0.5 bottom-0.5 rounded px-1.5 text-[10px] font-medium truncate flex items-center cursor-pointer ${
+                    className={`group absolute top-0.5 bottom-0.5 rounded px-1.5 text-[10px] font-medium truncate flex items-center cursor-grab active:cursor-grabbing ${
                       selection?.kind === 'text' && selection.id === tc.id
                         ? 'bg-amber-400 text-slate-950'
                         : 'bg-amber-500/80 text-slate-950 hover:bg-amber-400'
                     }`}
                   >
-                    {tc.text}
+                    <span className="truncate flex-1">{tc.text}</span>
+                    <div
+                      onPointerDown={(e) =>
+                        startDragClip(e, 'texts', b.sceneIndex, tc.id, tc.startTime, tc.duration, 'resize')
+                      }
+                      className="w-1.5 h-full cursor-ew-resize shrink-0 opacity-0 group-hover:opacity-100 bg-slate-950/30 rounded-r"
+                      title="Kéo chỉnh thời lượng"
+                    />
                   </div>
                 ))
               )}
             </div>
 
-            {/* Track 3: Dialogues */}
+            {/* Track 3: Dialogues (kèm dạng sóng âm giả lập từ wordTimings) */}
             <div className="h-7 border-b border-slate-800/50 relative">
               {bounds.map((b) =>
                 project.scenes[b.sceneIndex].dialogues.map((dlg) => {
                   const dur = dlg.audioDuration || dlg.duration || 2;
+                  const bars = dlg.audioUrl ? buildWaveformBars(dlg) : null;
                   return (
                     <div
                       key={dlg.id}
+                      onPointerDown={(e) =>
+                        startDragClip(e, 'dialogues', b.sceneIndex, dlg.id, dlg.startTime, dur, 'move')
+                      }
                       onClick={() => {
                         setSelectedSceneIndex(b.sceneIndex);
                         setCurrentTime(b.startSec + dlg.startTime + 0.05);
@@ -358,14 +507,25 @@ export const TimelinePanel: React.FC = () => {
                         left: `${(b.startSec + dlg.startTime) * pxPerSec}px`,
                         width: `${Math.max(28, dur * pxPerSec - 2)}px`,
                       }}
-                      className={`absolute top-0.5 bottom-0.5 rounded px-1.5 text-[10px] truncate flex items-center gap-1 cursor-pointer ${
+                      className={`absolute top-0.5 bottom-0.5 rounded px-1.5 text-[10px] truncate flex items-center gap-1 overflow-hidden cursor-grab active:cursor-grabbing ${
                         selection?.kind === 'dialogue' && selection.id === dlg.id
                           ? 'bg-purple-400 text-slate-950 font-semibold'
                           : 'bg-purple-600/85 text-white hover:bg-purple-500'
                       }`}
                     >
-                      {dlg.audioUrl && <Volume2 className="w-2.5 h-2.5 shrink-0 text-emerald-300" />}
-                      <span className="truncate">{dlg.text}</span>
+                      {bars && (
+                        <div className="absolute inset-0 flex items-end gap-px px-0.5 pointer-events-none opacity-30">
+                          {bars.map((amp, bi) => (
+                            <span
+                              key={bi}
+                              className="flex-1 bg-white rounded-t-xs"
+                              style={{ height: `${Math.round(amp * 90)}%` }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      {dlg.audioUrl && <Volume2 className="w-2.5 h-2.5 shrink-0 text-emerald-300 relative z-10" />}
+                      <span className="truncate relative z-10">{dlg.text}</span>
                     </div>
                   );
                 })
@@ -378,6 +538,9 @@ export const TimelinePanel: React.FC = () => {
                 project.scenes[b.sceneIndex].actions.map((act) => (
                   <div
                     key={act.id}
+                    onPointerDown={(e) =>
+                      startDragClip(e, 'actions', b.sceneIndex, act.id, act.startTime, act.duration, 'move')
+                    }
                     onClick={() => {
                       setSelectedSceneIndex(b.sceneIndex);
                       setSelection({ kind: 'action', id: act.id });
@@ -386,9 +549,15 @@ export const TimelinePanel: React.FC = () => {
                       left: `${(b.startSec + act.startTime) * pxPerSec}px`,
                       width: `${Math.max(24, act.duration * pxPerSec - 2)}px`,
                     }}
-                    className="absolute top-0.5 bottom-0.5 rounded px-1.5 bg-sky-600/80 hover:bg-sky-500 text-white text-[10px] truncate flex items-center cursor-pointer"
+                    className="group absolute top-0.5 bottom-0.5 rounded px-1.5 bg-sky-600/80 hover:bg-sky-500 text-white text-[10px] truncate flex items-center cursor-grab active:cursor-grabbing"
                   >
-                    {act.animation}
+                    <span className="truncate flex-1">{act.animation}</span>
+                    <div
+                      onPointerDown={(e) =>
+                        startDragClip(e, 'actions', b.sceneIndex, act.id, act.startTime, act.duration, 'resize')
+                      }
+                      className="w-1.5 h-full cursor-ew-resize shrink-0 opacity-0 group-hover:opacity-100 bg-white/30 rounded-r"
+                    />
                   </div>
                 ))
               )}
@@ -400,6 +569,9 @@ export const TimelinePanel: React.FC = () => {
                 project.scenes[b.sceneIndex].props.map((prp) => (
                   <div
                     key={prp.id}
+                    onPointerDown={(e) =>
+                      startDragClip(e, 'props', b.sceneIndex, prp.id, prp.startTime, prp.duration, 'move')
+                    }
                     onClick={() => {
                       setSelectedSceneIndex(b.sceneIndex);
                       setCurrentTime(b.startSec + prp.startTime + 0.05);
@@ -409,13 +581,19 @@ export const TimelinePanel: React.FC = () => {
                       left: `${(b.startSec + prp.startTime) * pxPerSec}px`,
                       width: `${Math.max(24, prp.duration * pxPerSec - 2)}px`,
                     }}
-                    className={`absolute top-0.5 bottom-0.5 rounded px-1.5 text-[10px] truncate flex items-center cursor-pointer ${
+                    className={`group absolute top-0.5 bottom-0.5 rounded px-1.5 text-[10px] truncate flex items-center cursor-grab active:cursor-grabbing ${
                       selection?.kind === 'prop' && selection.id === prp.id
                         ? 'bg-orange-400 text-slate-950 font-semibold'
                         : 'bg-orange-500/85 text-slate-950 hover:bg-orange-400'
                     }`}
                   >
-                    {prp.label || prp.propId}
+                    <span className="truncate flex-1">{prp.label || prp.propId}</span>
+                    <div
+                      onPointerDown={(e) =>
+                        startDragClip(e, 'props', b.sceneIndex, prp.id, prp.startTime, prp.duration, 'resize')
+                      }
+                      className="w-1.5 h-full cursor-ew-resize shrink-0 opacity-0 group-hover:opacity-100 bg-slate-950/30 rounded-r"
+                    />
                   </div>
                 ))
               )}

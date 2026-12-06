@@ -61,9 +61,7 @@ async def synth_once(
         json.dump(meta_payload, mf, ensure_ascii=False)
 
 
-async def main() -> None:
-    raw = sys.stdin.buffer.read().decode("utf-8")
-    payload = json.loads(raw)
+async def run_one(payload: dict) -> None:
     text = sanitize_text(payload["text"])
     if not text:
         raise RuntimeError("Empty dialogue text")
@@ -85,7 +83,6 @@ async def main() -> None:
     elif voice == "vi-VN-HoaiMyNeural":
         attempts.append(("vi-VN-NamMinhNeural", "+0%", "+0Hz"))
 
-    # Deduplicate while preserving order
     seen = set()
     unique_attempts = []
     for item in attempts:
@@ -103,6 +100,34 @@ async def main() -> None:
             await asyncio.sleep(0.35)
 
     raise RuntimeError(f"Edge TTS failed after fallbacks: {last_err}")
+
+
+async def main() -> None:
+    raw = sys.stdin.buffer.read().decode("utf-8")
+    payload = json.loads(raw)
+
+    # Batch mode: chạy song song nhiều câu trong 1 tiến trình Python và trả tiến độ từng dòng JSON
+    if isinstance(payload.get("batch"), list):
+        items = payload["batch"]
+        concurrency = max(1, min(8, int(payload.get("concurrency", 4))))
+        sem = asyncio.Semaphore(concurrency)
+
+        async def worker(item: dict) -> None:
+            item_id = item.get("id")
+            async with sem:
+                try:
+                    await run_one(item)
+                    print(json.dumps({"id": item_id, "ok": True}, ensure_ascii=False), flush=True)
+                except Exception as exc:
+                    print(
+                        json.dumps({"id": item_id, "ok": False, "error": str(exc)}, ensure_ascii=False),
+                        flush=True,
+                    )
+
+        await asyncio.gather(*(worker(it) for it in items))
+        return
+
+    await run_one(payload)
 
 
 if __name__ == "__main__":

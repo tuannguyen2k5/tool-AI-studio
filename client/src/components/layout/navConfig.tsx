@@ -2,6 +2,7 @@ import React from 'react';
 import {
   BarChart3,
   BookOpen,
+  Bot,
   CalendarDays,
   Clapperboard,
   Layers,
@@ -69,6 +70,12 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Sản xuất hàng loạt',
         description: 'Xếp nhiều chủ đề, máy tự viết – dựng – đọc – xuất MP4 lần lượt',
         icon: <Layers className="w-[18px] h-[18px]" />,
+      },
+      {
+        id: 'autopilot',
+        label: 'Tự động hóa khép kín',
+        description: 'Tự học số liệu, sinh ý tưởng, sản xuất, kiểm duyệt & đẩy Webhook',
+        icon: <Bot className="w-[18px] h-[18px]" />,
       },
     ],
   },

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  designProjectVisualsWithAi,
   evaluateWithAi,
   expandSceneDialogueWithAi,
   generateCharacterWithAi,
@@ -8,6 +9,11 @@ import {
   generateShotPlanWithAi,
   factCheckWithAi,
 } from '../services/aiService.js';
+import {
+  applyVisualDesignToProject,
+  parseVisualDesignReply,
+  type VisualDesignOptions,
+} from '../../shared/director/aiVisualDesigner.js';
 import { parseShotPlan } from '../../shared/director/aiShotPlan.js';
 import { parseFactCheck } from '../../shared/factcheck/factCheck.js';
 import { parsePlatformCaptions } from '../../shared/utils/platformCaptions.js';
@@ -149,6 +155,29 @@ aiRouter.post('/shot-plan', async (req, res) => {
         : await generateShotPlanWithAi(project);
     const beats = Object.values(plan.scenes).reduce((a, h) => a + h.length, 0);
     res.json({ plan, beats });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+aiRouter.post('/design-visuals', async (req, res) => {
+  try {
+    const { project, scope = 'both', styleHint, sceneIds, rawText } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    const opts: VisualDesignOptions = {
+      scope: ['both', 'characters', 'backgrounds'].includes(scope) ? scope : 'both',
+      styleHint: typeof styleHint === 'string' ? styleHint.trim() : undefined,
+      sceneIds: Array.isArray(sceneIds) ? sceneIds.map(String) : undefined,
+    };
+
+    if (typeof rawText === 'string' && rawText.trim()) {
+      const design = parseVisualDesignReply(rawText, project);
+      const applied = applyVisualDesignToProject(project, design, opts);
+      return res.json({ ...applied, design });
+    }
+
+    const result = await designProjectVisualsWithAi(project, opts);
+    res.json(result);
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }

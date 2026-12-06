@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookMarked,
@@ -6,8 +6,10 @@ import {
   ExternalLink,
   Film,
   Mic,
+  Music,
   Sliders,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import type {
   AnimationId,
@@ -15,21 +17,26 @@ import type {
   AspectRatio,
   AtmosphereEffect,
   BgmPreset,
+  CaptionPosition,
+  CaptionSize,
+  CaptionStyle,
   EmotionId,
   SfxId,
   TransitionType,
 } from '@shared/types';
 import { BGM_CATALOG, SFX_CATALOG } from '@shared/audio/proceduralAudio';
+import { CAPTION_ACCENT_PRESETS, CAPTION_STYLE_CATALOG, getCaptionStyleMeta } from '@shared/engine/captions';
 import { ATMOSPHERE_CATALOG, BACKGROUND_CATALOG } from '@shared/engine/backgrounds';
 import { AUTO_MIX_TRANSITIONS, TRANSITION_CATALOG } from '@shared/engine/transitions';
 import { runProjectQa } from '@shared/utils/qaChecker';
 import { diversifyProjectBackgrounds } from '@shared/utils/backgroundDiversifier';
 import { buildAspectVariant } from '@shared/utils/formatVariants';
 import { generateSrt } from '@shared/utils/srt';
+import { useShallow } from 'zustand/react/shallow';
 import { useStudioStore } from '../../store/useStudioStore';
 import { VoiceOptions } from '../common/VoiceOptions';
 import { getVoice } from '@shared/audio/voices';
-import { api } from '../../api/client';
+import { api, type BgmFileItem } from '../../api/client';
 import { VoiceRecorder } from './VoiceRecorder';
 
 const EMOTIONS: { id: EmotionId; label: string }[] = [
@@ -65,6 +72,14 @@ const ANIMATIONS: { id: AnimationId; label: string }[] = [
 export const RightInspector: React.FC = () => {
   const [tab, setTab] = useState<'props' | 'notes'>('props');
   const [ttsBusy, setTtsBusy] = useState(false);
+  const [aiBgBusy, setAiBgBusy] = useState(false);
+  const [bgmFiles, setBgmFiles] = useState<BgmFileItem[]>([]);
+  const [bgmUploading, setBgmUploading] = useState(false);
+  const bgmInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    api.listBgm().then((r) => setBgmFiles(r.files)).catch(() => {});
+  }, []);
   const {
     project,
     selection,
@@ -75,7 +90,19 @@ export const RightInspector: React.FC = () => {
     setExportModalOpen,
     setQaModalOpen,
     showToast,
-  } = useStudioStore();
+  } = useStudioStore(
+    useShallow((s) => ({
+      project: s.project,
+      selection: s.selection,
+      selectedSceneIndex: s.selectedSceneIndex,
+      setSelection: s.setSelection,
+      setProject: s.setProject,
+      mutateProject: s.mutateProject,
+      setExportModalOpen: s.setExportModalOpen,
+      setQaModalOpen: s.setQaModalOpen,
+      showToast: s.showToast,
+    }))
+  );
 
   const qaCount = runProjectQa(project).length;
   const scene = project.scenes[selectedSceneIndex];
@@ -519,6 +546,32 @@ export const RightInspector: React.FC = () => {
                 className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded p-2"
               />
             </div>
+            <div>
+              <label className="text-[11px] text-slate-400">Kiểu phụ đề riêng câu này</label>
+              <select
+                value={selectedDialogue.captionStyle ?? ''}
+                onChange={(e) =>
+                  mutateProject((d) => {
+                    const x = d.scenes[selectedSceneIndex]?.dialogues.find(
+                      (i) => i.id === selectedDialogue.id
+                    );
+                    if (x) {
+                      const val = e.target.value as CaptionStyle | '';
+                      if (val) x.captionStyle = val;
+                      else delete x.captionStyle;
+                    }
+                  })
+                }
+                className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5 text-[11px]"
+              >
+                <option value="">Theo mặc định phim ({getCaptionStyleMeta(project.captionStyle).title})</option>
+                {CAPTION_STYLE_CATALOG.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.title} — {st.description}
+                  </option>
+                ))}
+              </select>
+            </div>
             <button
               onClick={() => synthOneDialogue(selectedDialogue.id)}
               disabled={ttsBusy}
@@ -594,16 +647,60 @@ export const RightInspector: React.FC = () => {
               </select>
             </div>
 
-            <div>
-              <label className="text-[11px] text-slate-400">Nhạc nền</label>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] text-slate-400">Nhạc nền</label>
+                <button
+                  type="button"
+                  onClick={() => bgmInputRef.current?.click()}
+                  disabled={bgmUploading}
+                  className="text-[10px] text-sky-400 hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Upload className="w-3 h-3" /> {bgmUploading ? 'Đang tải...' : 'Tải MP3/WAV'}
+                </button>
+                <input
+                  ref={bgmInputRef}
+                  type="file"
+                  accept=".mp3,.wav,.ogg,.m4a,audio/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setBgmUploading(true);
+                    try {
+                      const ext = file.name.split('.').pop() || 'mp3';
+                      const dataUrl = await new Promise<string>((resolve, reject) => {
+                        const r = new FileReader();
+                        r.onload = () => resolve(String(r.result || ''));
+                        r.onerror = () => reject(new Error('Không đọc được file nhạc.'));
+                        r.readAsDataURL(file);
+                      });
+                      const res = await api.uploadBgm({ name: file.name, audioBase64: dataUrl, ext });
+                      setBgmFiles((prev) => [...prev, res.file]);
+                      mutateProject((d) => {
+                        d.customBgmUrl = res.file.url;
+                        d.customBgmName = res.file.name;
+                      });
+                      showToast(`Đã gắn nhạc nền "${res.file.name}"!`);
+                    } catch (err: any) {
+                      showToast(err.message);
+                    } finally {
+                      setBgmUploading(false);
+                    }
+                  }}
+                />
+              </div>
               <select
                 value={project.bgm}
                 onChange={(e) =>
                   mutateProject((d) => {
                     d.bgm = e.target.value as BgmPreset;
+                    delete d.customBgmUrl;
+                    delete d.customBgmName;
                   })
                 }
-                className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
+                className="w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
               >
                 {BGM_CATALOG.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -611,6 +708,83 @@ export const RightInspector: React.FC = () => {
                   </option>
                 ))}
               </select>
+
+              {bgmFiles.length > 0 && (
+                <select
+                  value={project.customBgmUrl || ''}
+                  onChange={(e) => {
+                    const url = e.target.value;
+                    const found = bgmFiles.find((f) => f.url === url);
+                    mutateProject((d) => {
+                      if (url && found) {
+                        d.customBgmUrl = found.url;
+                        d.customBgmName = found.name;
+                      } else {
+                        delete d.customBgmUrl;
+                        delete d.customBgmName;
+                      }
+                    });
+                  }}
+                  className="w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1 text-[11px] text-amber-300"
+                >
+                  <option value="">-- Nhạc nền tải lên riêng ({bgmFiles.length}) --</option>
+                  {bgmFiles.map((f) => (
+                    <option key={f.id} value={f.url}>
+                      🎵 {f.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {project.customBgmUrl && (
+                <div className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-sky-500/10 border border-sky-500/30 text-[10px] text-sky-300">
+                  <span className="truncate flex items-center gap-1">
+                    <Music className="w-3 h-3 shrink-0" /> {project.customBgmName || 'Nhạc riêng'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      mutateProject((d) => {
+                        delete d.customBgmUrl;
+                        delete d.customBgmName;
+                      })
+                    }
+                    className="text-rose-400 hover:underline shrink-0 cursor-pointer"
+                  >
+                    Gỡ
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                <span className="shrink-0">Âm lượng nhạc ({Math.round((project.bgmVolume ?? 0.35) * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={project.bgmVolume ?? 0.35}
+                  onChange={(e) =>
+                    mutateProject((d) => {
+                      d.bgmVolume = Number(e.target.value);
+                    }, false)
+                  }
+                  className="flex-1 accent-amber-400"
+                />
+              </div>
+
+              <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={project.transitionSfx ?? true}
+                  onChange={(e) =>
+                    mutateProject((d) => {
+                      d.transitionSfx = e.target.checked;
+                    })
+                  }
+                />
+                <span>Tiếng lướt (whoosh) khi chuyển cảnh</span>
+              </label>
             </div>
 
             <div>
@@ -668,24 +842,127 @@ export const RightInspector: React.FC = () => {
               </select>
             </div>
 
+            <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+              <label className="text-[11px] text-slate-400">Kiểu phụ đề mặc định</label>
+              <select
+                value={project.captionStyle ?? 'classic'}
+                onChange={(e) =>
+                  mutateProject((d) => {
+                    d.captionStyle = e.target.value as CaptionStyle;
+                    d.showSubtitles = true;
+                  })
+                }
+                className="w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5 text-[11px]"
+              >
+                {CAPTION_STYLE_CATALOG.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.title}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-1.5">
+                <select
+                  value={project.captionConfig?.position ?? 'bottom'}
+                  onChange={(e) =>
+                    mutateProject((d) => {
+                      d.captionConfig = {
+                        ...(d.captionConfig ?? {}),
+                        position: e.target.value as CaptionPosition,
+                      };
+                    })
+                  }
+                  className="bg-[#0b0e14] border border-slate-700 rounded px-1.5 py-1 text-[11px]"
+                >
+                  <option value="bottom">Vị trí: Dưới</option>
+                  <option value="middle">Vị trí: Giữa</option>
+                  <option value="top">Vị trí: Trên</option>
+                </select>
+                <select
+                  value={project.captionConfig?.size ?? 'md'}
+                  onChange={(e) =>
+                    mutateProject((d) => {
+                      d.captionConfig = {
+                        ...(d.captionConfig ?? {}),
+                        size: e.target.value as CaptionSize,
+                      };
+                    })
+                  }
+                  className="bg-[#0b0e14] border border-slate-700 rounded px-1.5 py-1 text-[11px]"
+                >
+                  <option value="sm">Cỡ: Nhỏ</option>
+                  <option value="md">Cỡ: Vừa</option>
+                  <option value="lg">Cỡ: Lớn</option>
+                </select>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-slate-400">Màu nhấn phụ đề</span>
+                <div className="flex items-center gap-1">
+                  {CAPTION_ACCENT_PRESETS.map((p) => (
+                    <button
+                      key={p.color}
+                      type="button"
+                      onClick={() =>
+                        mutateProject((d) => {
+                          d.captionConfig = { ...(d.captionConfig ?? {}), accentColor: p.color };
+                        })
+                      }
+                      title={p.label}
+                      style={{ backgroundColor: p.color }}
+                      className={`w-3.5 h-3.5 rounded-full cursor-pointer ${
+                        (project.captionConfig?.accentColor ||
+                          getCaptionStyleMeta(project.captionStyle).defaultAccent) === p.color
+                          ? 'ring-2 ring-white'
+                          : 'opacity-75 hover:opacity-100'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
             {scene && (
               <div className="pt-2 border-t border-slate-800 space-y-2">
                 <div className="flex items-center justify-between gap-1">
                   <div className="text-[11px] font-semibold text-slate-300 truncate">
                     Cảnh hiện tại: {scene.title}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const div = diversifyProjectBackgrounds(project);
-                      setProject(div, true);
-                      const uniq = new Set(div.scenes.map((s) => s.backgroundId)).size;
-                      showToast(`Đã đa dạng ${uniq} bối cảnh + ánh sáng cho ${div.scenes.length} cảnh!`);
-                    }}
-                    className="text-[10px] text-emerald-400 hover:underline shrink-0 cursor-pointer"
-                  >
-                    🎲 Đa dạng nền
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={aiBgBusy}
+                      onClick={async () => {
+                        setAiBgBusy(true);
+                        try {
+                          const res = await api.designVisuals({
+                            project,
+                            scope: 'backgrounds',
+                            sceneIds: [scene.id],
+                          });
+                          setProject(res.project, true);
+                          showToast('AI đã vẽ bối cảnh riêng cho cảnh này!');
+                        } catch (err: any) {
+                          showToast(err.message);
+                        } finally {
+                          setAiBgBusy(false);
+                        }
+                      }}
+                      className="text-[10px] text-sky-400 hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      {aiBgBusy ? 'Đang vẽ...' : '✨ AI vẽ nền'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const div = diversifyProjectBackgrounds(project);
+                        setProject(div, true);
+                        const uniq = new Set(div.scenes.map((s) => s.backgroundId)).size;
+                        showToast(`Đã đa dạng ${uniq} bối cảnh + ánh sáng cho ${div.scenes.length} cảnh!`);
+                      }}
+                      className="text-[10px] text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      🎲 Đa dạng nền
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <select
@@ -697,11 +974,22 @@ export const RightInspector: React.FC = () => {
                     }
                     className="bg-[#0b0e14] border border-slate-700 rounded px-1.5 py-1 text-[11px]"
                   >
-                    {BACKGROUND_CATALOG.map((bg) => (
-                      <option key={bg.id} value={bg.id}>
-                        {bg.name}
-                      </option>
-                    ))}
+                    {Object.keys(project.customBackgrounds ?? {}).length > 0 && (
+                      <optgroup label="✨ Bối cảnh AI tự vẽ cho phim này">
+                        {Object.values(project.customBackgrounds ?? {}).map((bg) => (
+                          <option key={bg.id} value={bg.id}>
+                            ✨ {bg.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="Bối cảnh có sẵn">
+                      {BACKGROUND_CATALOG.map((bg) => (
+                        <option key={bg.id} value={bg.id}>
+                          {bg.name}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                   <select
                     value={scene.timeOfDay}

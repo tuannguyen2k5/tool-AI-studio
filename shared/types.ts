@@ -142,6 +142,104 @@ export interface CharacterDef {
   voiceRate: number;   // 0.75..1.4
   voicePitch: number;  // -20..20 (Hz/percent offset)
   scaleDefault: number; // 0.7..1.4
+  /** Các lớp vẽ vector bổ sung do AI thiết kế riêng (phụ kiện, áo choàng, huy hiệu...) */
+  customLayers?: CharacterCustomLayer[];
+}
+
+export type VectorAnim = 'none' | 'float' | 'sway' | 'pulse' | 'drift' | 'flicker';
+export type ScenicMotif =
+  | 'mountain_range'
+  | 'cloud'
+  | 'tree'
+  | 'building'
+  | 'pagoda'
+  | 'lantern'
+  | 'water'
+  | 'archway'
+  | 'window'
+  | 'bookshelf'
+  | 'spotlight'
+  | 'grid_floor'
+  | 'fire_torch'
+  | 'ship';
+
+export interface VectorDrawOp {
+  op: 'rect' | 'circle' | 'ellipse' | 'polygon' | 'line' | 'arc' | 'text' | 'motif';
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  r?: number;
+  rx?: number;
+  ry?: number;
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+  points?: [number, number][];
+  startDeg?: number;
+  endDeg?: number;
+  fill?: string;
+  stroke?: string;
+  lineWidth?: number;
+  radius?: number;
+  dashed?: boolean;
+  alpha?: number;
+  text?: string;
+  size?: number;
+  bg?: string;
+  rotateDeg?: number;
+  motif?: ScenicMotif;
+  variant?: string;
+  color?: string;
+  accent?: string;
+  count?: number;
+  anim?: VectorAnim;
+}
+
+export interface CustomBackgroundSpec {
+  id: string;
+  name: string;
+  description?: string;
+  skyTop: string;
+  skyMid?: string;
+  skyBottom: string;
+  horizonY: number;
+  groundTop: string;
+  groundBottom: string;
+  lighting?: 'warm' | 'cool' | 'dramatic' | 'neon' | 'vintage' | 'natural';
+  celestial?: {
+    kind: 'sun' | 'moon' | 'planet' | 'stars' | 'none';
+    x: number;
+    y: number;
+    radius: number;
+    color?: string;
+  };
+  layers: VectorDrawOp[];
+}
+
+export interface CharacterCustomLayer {
+  anchor: 'back' | 'body' | 'head';
+  op: 'rect' | 'circle' | 'ellipse' | 'polygon' | 'line' | 'arc';
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  r?: number;
+  rx?: number;
+  ry?: number;
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+  points?: [number, number][];
+  startDeg?: number;
+  endDeg?: number;
+  fill?: string;
+  stroke?: string;
+  lineWidth?: number;
+  radius?: number;
+  alpha?: number;
 }
 
 export interface WordTiming {
@@ -195,6 +293,8 @@ export interface DialogueClip {
   voiceSource?: 'tts' | 'recorded';
   /** Lời thoại lúc thu âm (để cảnh báo khi lời đã sửa mà chưa thu lại) */
   recordedText?: string;
+  /** Kiểu phụ đề riêng cho câu thoại này (bỏ trống = theo mặc định phim) */
+  captionStyle?: CaptionStyle;
 }
 
 export interface ActionClip {
@@ -220,6 +320,8 @@ export interface PropClip {
   y: number;
   scale: number;
   rotation?: number;
+  /** Ảnh tư liệu tải lên (PNG/JPG dạng data URL) */
+  imageDataUrl?: string;
   startTime: number;
   duration: number;
   sfx: SfxId;
@@ -306,7 +408,23 @@ export interface SourceCitation {
   snippet?: string;
 }
 
-export type CaptionStyle = 'classic' | 'karaoke' | 'bounce';
+export type CaptionStyle =
+  | 'classic'
+  | 'karaoke'
+  | 'bounce'
+  | 'highlight_box'
+  | 'cinema_bar'
+  | 'comic_bubble'
+  | 'neon_glow'
+  | 'typewriter';
+export type CaptionPosition = 'bottom' | 'middle' | 'top';
+export type CaptionSize = 'sm' | 'md' | 'lg';
+export interface CaptionConfig {
+  position?: CaptionPosition;
+  size?: CaptionSize;
+  /** Màu nhấn cho từ đang đọc / hộp sáng / hào quang (mặc định #facc15) */
+  accentColor?: string;
+}
 export type DirectorIntensity = 'calm' | 'balanced' | 'energetic';
 
 export interface DirectorSettings {
@@ -355,13 +473,20 @@ export interface MovieProject {
   artStyle: ArtStyle;
   bgm: BgmPreset;
   bgmVolume: number;
+  /** Nhạc nền tải lên riêng (URL /media/bgm/...) */
+  customBgmUrl?: string;
+  customBgmName?: string;
+  /** Tự thêm hiệu ứng âm thanh lướt khi chuyển cảnh */
+  transitionSfx?: boolean;
   defaultTransition: TransitionType;
   language: 'vi' | 'en';
   narratorVoice: string;
   narratorRate: number;
   showSubtitles: boolean;
-  /** classic = cả câu; karaoke = tô sáng từng chữ đang đọc; bounce = cụm 3–5 chữ to, nảy theo nhịp (hợp video ngắn) */
+  /** classic = cổ điển; karaoke; bounce; highlight_box; cinema_bar; comic_bubble; neon_glow; typewriter */
   captionStyle?: CaptionStyle;
+  /** Tùy chỉnh vị trí, cỡ chữ và màu nhấn phụ đề */
+  captionConfig?: CaptionConfig;
   director?: DirectorSettings;
   /** Bộ nhận diện kênh đã gắn vào phim (logo chìm + màn kết) */
   brand?: BrandKit;
@@ -369,6 +494,8 @@ export interface MovieProject {
   platformCaptions?: import('./utils/platformCaptions.js').PlatformCaptions;
   /** Kết quả kiểm chứng sự kiện gần nhất (shared/factcheck/factCheck.ts) */
   factCheck?: FactCheckReport;
+  /** Bối cảnh vector do AI tự phân tích kịch bản và vẽ riêng cho phim */
+  customBackgrounds?: Record<string, CustomBackgroundSpec>;
   updatedAt: string;
   notes: string;
   sources: SourceCitation[];
@@ -499,6 +626,8 @@ export interface BrandKit {
   logoText: string;
   primaryColor: string;
   accentColor: string;
+  /** Logo kênh tải lên (PNG/JPG dạng data URL, resize nhỏ) */
+  logoImageDataUrl?: string;
   watermark: boolean;
   watermarkPosition: WatermarkPosition;
   /** Thêm màn kết thương hiệu ở cuối phim */
@@ -599,10 +728,13 @@ export interface AiSettings {
   openaiApiKey: string;
   openaiBaseUrl: string;
   openaiModel: string;
-  /** Giọng máy: edge = Edge TTS miễn phí (không chính thức); azure = Azure Speech (có giấy phép dùng thương mại ở gói trả phí) */
-  ttsProvider?: 'edge' | 'azure';
+  /** Giọng máy: edge = Edge TTS miễn phí (không chính thức); azure = Azure Speech; openai = OpenAI TTS; elevenlabs = ElevenLabs */
+  ttsProvider?: 'edge' | 'azure' | 'openai' | 'elevenlabs';
   azureSpeechKey?: string;
   azureSpeechRegion?: string;
+  openaiTtsVoice?: string;
+  elevenlabsApiKey?: string;
+  elevenlabsVoiceId?: string;
 }
 
 export interface ExportJobState {
@@ -621,4 +753,114 @@ export interface ExportJobState {
   srtPath?: string;
   aspectRatio?: AspectRatio;
   error?: string;
+}
+
+// ── Hệ thống tự động hóa khép kín (Closed-Loop Autopilot) ────────────
+
+export type AutopilotStage =
+  | 'idle'
+  | 'learning'
+  | 'ideating'
+  | 'scripting'
+  | 'visuals'
+  | 'tts'
+  | 'qa_gate'
+  | 'exporting'
+  | 'shorts'
+  | 'packaging'
+  | 'delivering'
+  | 'done'
+  | 'needs_review'
+  | 'error'
+  | 'cancelled';
+
+export interface AutopilotConfig {
+  /** Bật chạy tự động định kỳ theo lịch */
+  enabled: boolean;
+  /** Chu kỳ chạy (giờ), ví dụ 24 = mỗi ngày 1 tập */
+  intervalHours: number;
+  /** Số ý tưởng tối thiểu duy trì trong hàng đợi Lịch đăng */
+  minQueueSize: number;
+  /** Độ dài mỗi tập (giây) */
+  durationSec: number;
+  /** Tỉ lệ khung hình chính */
+  aspectRatio: AspectRatio;
+  /** Cường độ đạo diễn AI */
+  intensity: DirectorIntensity;
+  /** Bật AI tự thiết kế nhân vật & bối cảnh riêng cho từng tập */
+  enableAiVisuals: boolean;
+  /** Bật tự động sinh lồng tiếng TTS */
+  enableTts: boolean;
+  /** Tự động co giãn thời lượng cảnh theo giọng đọc TTS */
+  autoFitTtsDuration: boolean;
+  /** Xuất kèm bản 9:16 hoặc 16:9 đối ứng */
+  dualFormat: boolean;
+  /** Tự cắt trích đoạn Shorts 9:16 từ tập phim chính */
+  enableAutoShorts: boolean;
+  /** Số clip Shorts tối đa cắt mỗi tập */
+  maxShortClips: number;
+  /** Bật đóng gói Publish Kit (.zip) gồm MP4 + SRT + Thumbnail + Metadata */
+  enablePublishKit: boolean;
+  /** Tự động xóa file xuất cũ quá N ngày để tiết kiệm ổ cứng (0 = tắt) */
+  cleanupOldExportsDays: number;
+  /** Điểm tối thiểu của Cổng kiểm duyệt chất lượng (0-100) để tự gửi Webhook */
+  minQualityScore: number;
+  /** Có chặn gửi Webhook nếu QA còn lỗi nghiêm trọng (error) không */
+  requireZeroQaErrors: boolean;
+  /** Có chạy AI Fact-check kiểm chứng số liệu trước khi xuất bản không */
+  enableFactCheck: boolean;
+  /** URL Webhook nhận gói xuất bản (hỗ trợ Discord Webhook hoặc n8n / Make / Zapier JSON) */
+  webhookUrl?: string;
+  /** Secret tùy chọn gửi kèm header X-Autopilot-Secret */
+  webhookSecret?: string;
+  /** Chỉ chạy tối đa 1 tập mỗi chu kỳ rồi đợi chu kỳ kế tiếp */
+  maxVideosPerCycle: number;
+}
+
+export interface ChannelLearningBrief {
+  generatedAt: string;
+  totalEntries: number;
+  totalViews: number;
+  avgRetentionPercent: number;
+  bestPlatform?: PlatformId;
+  topTopics: Array<{ title: string; topic?: string; views: number; retentionPercent: number }>;
+  weakTopics: Array<{ title: string; topic?: string; views: number; retentionPercent: number }>;
+  existingTitles: string[];
+  insights: string[];
+  summaryPromptText: string;
+}
+
+export interface AutopilotStepLog {
+  stage: AutopilotStage;
+  message: string;
+  at: string;
+}
+
+export interface AutopilotRunRecord {
+  id: string;
+  trigger: 'manual' | 'schedule';
+  startedAt: string;
+  finishedAt?: string;
+  stage: AutopilotStage;
+  status: 'running' | 'done' | 'needs_review' | 'error' | 'cancelled';
+  topic: string;
+  planItemId?: string;
+  projectId?: string;
+  projectTitle?: string;
+  qualityScore?: number;
+  qaErrorCount?: number;
+  qaWarningCount?: number;
+  varietyScore?: number;
+  factCheckSummary?: string;
+  qualityReasons?: string[];
+  mp4Url?: string;
+  altMp4Url?: string;
+  srtUrl?: string;
+  shortMp4Urls?: string[];
+  publishKitUrl?: string;
+  webhookSent?: boolean;
+  webhookStatusCode?: number;
+  webhookError?: string;
+  error?: string;
+  logs: AutopilotStepLog[];
 }

@@ -9,14 +9,9 @@ import {
 } from '@shared/director/autoDirector';
 import { analyzeProject, BEAT_LABELS } from '@shared/director/scriptAnalyzer';
 import { applyShotPlanToAnalysis, buildShotPlanPrompt } from '@shared/director/aiShotPlan';
+import { CAPTION_STYLE_CATALOG, getCaptionStyleMeta } from '@shared/engine/captions';
 import { api } from '../../api/client';
 import { useStudioStore } from '../../store/useStudioStore';
-
-const CAPTION_LABELS: Record<CaptionStyle, { title: string; text: string }> = {
-  classic: { title: 'Cổ điển', text: 'Cả câu ở đáy khung' },
-  karaoke: { title: 'Karaoke', text: 'Chữ đang đọc sáng vàng' },
-  bounce: { title: 'Nảy chữ', text: '3–5 chữ to, nảy theo nhịp — kiểu TikTok' },
-};
 
 const CAMERA_LABELS: Record<string, string> = {
   wide: 'toàn',
@@ -193,20 +188,20 @@ export const DirectorModal: React.FC = () => {
           </div>
 
           <div>
-            <div className="font-semibold text-slate-200 mb-2">Kiểu phụ đề</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {(Object.keys(CAPTION_LABELS) as CaptionStyle[]).map((id) => (
+            <div className="font-semibold text-slate-200 mb-2">Kiểu phụ đề ({CAPTION_STYLE_CATALOG.length} kiểu)</div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {CAPTION_STYLE_CATALOG.map((st) => (
                 <button
-                  key={id}
-                  onClick={() => setProject({ ...project, captionStyle: id, showSubtitles: true }, true)}
-                  className={`text-left rounded-xl border p-3 cursor-pointer transition ${
-                    caption === id
+                  key={st.id}
+                  onClick={() => setProject({ ...project, captionStyle: st.id, showSubtitles: true }, true)}
+                  className={`text-left rounded-xl border p-2.5 cursor-pointer transition ${
+                    caption === st.id
                       ? 'border-amber-400 bg-amber-500/10'
                       : 'border-slate-700 bg-[#0b0e14] hover:border-slate-500'
                   }`}
                 >
-                  <div className="font-bold text-slate-100">{CAPTION_LABELS[id].title}</div>
-                  <div className="text-slate-400 mt-0.5 leading-snug">{CAPTION_LABELS[id].text}</div>
+                  <div className="font-bold text-slate-100">{st.title}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{st.description}</div>
                 </button>
               ))}
             </div>
@@ -264,7 +259,7 @@ export const DirectorModal: React.FC = () => {
                 ['Góc máy', String(report.totalShots)],
                 ['Trung bình / góc', `${report.avgShotSec}s`],
                 ['Điểm nhấn / phút', `${report.interruptsPerMinBefore} → ${report.interruptsPerMinAfter}`],
-                ['Phụ đề', CAPTION_LABELS[report.captionStyle].title],
+                ['Phụ đề', getCaptionStyleMeta(report.captionStyle).title],
                 ...(report.aiBeats ? [['Câu theo AI', String(report.aiBeats)]] : []),
               ].map(([k, v]) => (
                 <div key={k} className="rounded-xl bg-[#0b0e14] border border-slate-800 p-3">

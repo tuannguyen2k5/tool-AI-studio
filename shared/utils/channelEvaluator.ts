@@ -9,7 +9,7 @@ import type {
   Scene,
 } from '../types.js';
 import { NICHE_PACKS } from '../niches/nichePacks.js';
-import { getProjectDuration, getSceneBounds } from '../engine/renderFrame.js';
+import { getProjectDuration, getSceneBounds } from '../engine/timeline.js';
 import { diversifyProjectBackgrounds, pickNextDiverseBackground } from './backgroundDiversifier.js';
 
 const WEAK_HOOK_PATTERNS = [

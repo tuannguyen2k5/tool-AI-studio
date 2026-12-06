@@ -350,3 +350,171 @@ export function encodeWav(samples: Float32Array, sampleRate = AUDIO_SAMPLE_RATE)
 
   return new Uint8Array(buffer);
 }
+
+/**
+ * Lặp mẫu nhạc nền tùy chỉnh (MP3/WAV đã giải mã) với crossfade mượt 0.5s cho đủ thời lượng.
+ */
+function buildLoopedCustomBgm(
+  source: Float32Array,
+  totalSamples: number,
+  sampleRate: number
+): Float32Array {
+  const out = new Float32Array(totalSamples);
+  if (source.length === 0) return out;
+  const fadeSamples = Math.min(Math.floor(sampleRate * 0.5), Math.floor(source.length / 4));
+  const step = Math.max(1, source.length - fadeSamples);
+  let pos = 0;
+  while (pos < totalSamples) {
+    const remaining = totalSamples - pos;
+    const copyLen = Math.min(source.length, remaining);
+    for (let i = 0; i < copyLen; i++) {
+      let gain = 1;
+      if (pos > 0 && i < fadeSamples) gain = i / Math.max(1, fadeSamples);
+      else if (fadeSamples > 0 && i >= source.length - fadeSamples) {
+        gain = (source.length - i) / Math.max(1, fadeSamples);
+      }
+      out[pos + i] += source[i] * gain;
+    }
+    pos += step;
+  }
+  return out;
+}
+
+/**
+ * Mix âm thanh Stereo (2 kênh L/R): nhạc nền (mã sinh hoặc file tùy chỉnh lặp mượt) có độ rộng Stereo dịu
+ * kèm auto-ducking theo lời thoại, lời thoại căn giữa rõ nét, và SFX phân nhẹ hai bên.
+ */
+export function mixMasterAudioStereo(
+  totalDurationSec: number,
+  bgmPreset: BgmPreset,
+  bgmVolume: number,
+  dialogues: DialogueMixTrack[],
+  sfxEvents: SfxMixEvent[],
+  sampleRate = AUDIO_SAMPLE_RATE,
+  customBgmSamples?: Float32Array
+): { left: Float32Array; right: Float32Array } {
+  const totalSamples = Math.max(1, Math.ceil(totalDurationSec * sampleRate));
+  const bgmMono =
+    customBgmSamples && customBgmSamples.length > 0
+      ? buildLoopedCustomBgm(customBgmSamples, totalSamples, sampleRate)
+      : synthesizeBgmSamples(bgmPreset, totalDurationSec, sampleRate);
+
+  const left = new Float32Array(totalSamples);
+  const right = new Float32Array(totalSamples);
+
+  // Mặt nạ giọng nói để auto-ducking mượt
+  const speechActive = new Uint8Array(totalSamples);
+  const padSamples = Math.round(0.15 * sampleRate);
+  for (const dlg of dialogues) {
+    const startIdx = Math.max(0, Math.floor(dlg.startSec * sampleRate) - padSamples);
+    const endIdx = Math.min(
+      totalSamples - 1,
+      Math.floor(dlg.startSec * sampleRate) + dlg.samples.length + padSamples
+    );
+    for (let i = startIdx; i <= endIdx; i++) {
+      speechActive[i] = 1;
+    }
+  }
+
+  // Độ lệch Haas rất dịu (~8ms) tạo cảm giác âm trường Stereo cho nhạc nền mà không gây chói
+  const haasDelay = Math.round(0.008 * sampleRate);
+  let currentDuck = 1.0;
+  const vol = Math.max(0, Math.min(1, bgmVolume));
+  for (let i = 0; i < totalSamples; i++) {
+    const targetDuck = speechActive[i] ? 0.22 : 1.0;
+    currentDuck += (targetDuck - currentDuck) * 0.0025;
+    const gain = vol * currentDuck;
+    const delayedIdx = i >= haasDelay ? i - haasDelay : 0;
+    left[i] = bgmMono[i] * gain;
+    right[i] = (bgmMono[i] * 0.65 + bgmMono[delayedIdx] * 0.35) * gain;
+  }
+
+  // Lời thoại căn giữa 100% (rõ nét trên cả điện thoại và loa)
+  for (const dlg of dialogues) {
+    const startIdx = Math.max(0, Math.floor(dlg.startSec * sampleRate));
+    const maxCopy = Math.min(dlg.samples.length, totalSamples - startIdx);
+    for (let i = 0; i < maxCopy; i++) {
+      const s = dlg.samples[i];
+      left[startIdx + i] += s;
+      right[startIdx + i] += s;
+    }
+  }
+
+  // SFX xen kẽ pan nhẹ (-0.18 / +0.18)
+  const sfxCache = new Map<SfxId, Float32Array>();
+  for (let evIdx = 0; evIdx < sfxEvents.length; evIdx++) {
+    const ev = sfxEvents[evIdx];
+    if (ev.sfx === 'none') continue;
+    let sfxBuf = sfxCache.get(ev.sfx);
+    if (!sfxBuf) {
+      sfxBuf = synthesizeSfxSamples(ev.sfx, sampleRate);
+      sfxCache.set(ev.sfx, sfxBuf);
+    }
+    const pan = evIdx % 2 === 0 ? -0.18 : 0.18;
+    const lGain = 0.62 * (1 - Math.max(0, pan));
+    const rGain = 0.62 * (1 - Math.max(0, -pan));
+    const startIdx = Math.max(0, Math.floor(ev.startSec * sampleRate));
+    const maxCopy = Math.min(sfxBuf.length, totalSamples - startIdx);
+    for (let i = 0; i < maxCopy; i++) {
+      left[startIdx + i] += sfxBuf[i] * lGain;
+      right[startIdx + i] += sfxBuf[i] * rGain;
+    }
+  }
+
+  // Soft limiter chống vỡ tiếng cho cả 2 kênh
+  for (let i = 0; i < totalSamples; i++) {
+    let l = left[i];
+    if (l > 0.96) l = 0.96 + (l - 0.96) * 0.1;
+    if (l < -0.96) l = -0.96 + (l + 0.96) * 0.1;
+    left[i] = Math.max(-1, Math.min(1, l));
+
+    let r = right[i];
+    if (r > 0.96) r = 0.96 + (r - 0.96) * 0.1;
+    if (r < -0.96) r = -0.96 + (r + 0.96) * 0.1;
+    right[i] = Math.max(-1, Math.min(1, r));
+  }
+
+  return { left, right };
+}
+
+/** Mã hóa WAV Stereo 16-bit PCM (2 kênh xen kẽ L/R). */
+export function encodeWavStereo(
+  left: Float32Array,
+  right: Float32Array,
+  sampleRate = AUDIO_SAMPLE_RATE
+): Uint8Array {
+  const frames = Math.min(left.length, right.length);
+  const dataBytes = frames * 4;
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i++) {
+      view.setUint8(offset + i, s.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 2, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 4, true);
+  view.setUint16(32, 4, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+
+  let offset = 44;
+  for (let i = 0; i < frames; i++) {
+    const cl = Math.max(-1, Math.min(1, left[i]));
+    const cr = Math.max(-1, Math.min(1, right[i]));
+    view.setInt16(offset, cl < 0 ? cl * 0x8000 : cl * 0x7fff, true);
+    view.setInt16(offset + 2, cr < 0 ? cr * 0x8000 : cr * 0x7fff, true);
+    offset += 4;
+  }
+  return new Uint8Array(buffer);
+}

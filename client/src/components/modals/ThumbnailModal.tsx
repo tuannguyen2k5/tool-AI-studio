@@ -3,6 +3,7 @@ import { Camera, Download, Sparkles, X } from 'lucide-react';
 import { renderMovieFrame } from '@shared/engine/renderFrame';
 import { getFontString, getResolution, wrapVietnameseText } from '@shared/engine/styleUtils';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useProjectImages } from '../../utils/imageCache';
 
 export const ThumbnailModal: React.FC = () => {
   const { thumbnailModalOpen, setThumbnailModalOpen, project, currentTimeSec, showToast } =
@@ -17,6 +18,7 @@ export const ThumbnailModal: React.FC = () => {
   const [darkScrim, setDarkScrim] = useState(0.3);
 
   const previewRef = useRef<HTMLCanvasElement | null>(null);
+  const imageCache = useProjectImages(project);
 
   useEffect(() => {
     if (!thumbnailModalOpen) return;
@@ -38,6 +40,7 @@ export const ThumbnailModal: React.FC = () => {
       width: res.width,
       height: res.height,
       interactive: false,
+      imageCache,
     });
 
     const w = res.width;

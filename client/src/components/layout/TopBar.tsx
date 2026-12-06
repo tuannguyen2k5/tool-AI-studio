@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Camera,
   Check,
@@ -6,11 +7,12 @@ import {
   FolderOpen,
   Clapperboard,
   Menu,
+  Palette,
   Plus,
   Scissors,
   Video,
 } from 'lucide-react';
-import { getProjectDuration } from '@shared/engine/renderFrame';
+import { getProjectDuration } from '@shared/engine/timeline';
 import { NICHE_PACKS } from '@shared/niches/nichePacks';
 import { runProjectQa } from '@shared/utils/qaChecker';
 import { useStudioStore, type MainTab } from '../../store/useStudioStore';
@@ -23,9 +25,19 @@ export function formatMMSS(sec: number): string {
 }
 
 const ProjectSwitcher: React.FC = () => {
-  const { project, projectsList, openProjectById, saveStatus, lastSavedText, setActiveTab } = useStudioStore();
+  const { project, projectsList, openProjectById, saveStatus, lastSavedText, setActiveTab } = useStudioStore(
+    useShallow((s) => ({
+      project: s.project,
+      projectsList: s.projectsList,
+      openProjectById: s.openProjectById,
+      saveStatus: s.saveStatus,
+      lastSavedText: s.lastSavedText,
+      setActiveTab: s.setActiveTab,
+    }))
+  );
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const totalDuration = useMemo(() => getProjectDuration(project), [project]);
 
   useEffect(() => {
     if (!open) return;
@@ -49,22 +61,22 @@ const ProjectSwitcher: React.FC = () => {
     <div ref={ref} className="relative min-w-0">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 min-w-0 max-w-[340px] px-2.5 py-1.5 rounded-lg hover:bg-slate-800/70 cursor-pointer"
+        className="flex items-center gap-2 min-w-0 max-w-[340px] px-2.5 py-1.5 rounded-lg transition-colors hover:bg-slate-800/70 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
         aria-haspopup="listbox"
         aria-expanded={open}
         title="Đổi dự án đang mở"
       >
-        <span className="text-lg leading-none shrink-0">{niche?.icon ?? '🎬'}</span>
+        <span className="text-lg leading-none shrink-0" aria-hidden="true">{niche?.icon ?? '🎬'}</span>
         <span className="min-w-0 text-left">
           <span className="block text-sm font-semibold text-white truncate">{project.title}</span>
-          <span className="block text-[11px] text-slate-400 truncate">
-            {project.aspectRatio} · {project.scenes.length} cảnh · {formatMMSS(getProjectDuration(project))} ·{' '}
+          <span className="block text-[11px] text-slate-400 truncate tabular-nums">
+            {project.aspectRatio} · {project.scenes.length} cảnh · {formatMMSS(totalDuration)} ·{' '}
             <span className={saveStatus === 'unsaved' ? 'text-rose-400' : 'text-emerald-400/90'}>
               {saveStatus === 'saving' ? 'đang lưu…' : saveStatus === 'unsaved' ? 'chưa lưu được' : `đã lưu ${lastSavedText}`}
             </span>
           </span>
         </span>
-        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+        <ChevronDown aria-hidden="true" className="w-4 h-4 text-slate-400 shrink-0" />
       </button>
 
       {open && (
@@ -128,7 +140,14 @@ const ProjectSwitcher: React.FC = () => {
 };
 
 const WorkflowSteps: React.FC = () => {
-  const { project, activeTab, setActiveTab, setExportModalOpen } = useStudioStore();
+  const { project, activeTab, setActiveTab, setExportModalOpen } = useStudioStore(
+    useShallow((s) => ({
+      project: s.project,
+      activeTab: s.activeTab,
+      setActiveTab: s.setActiveTab,
+      setExportModalOpen: s.setExportModalOpen,
+    }))
+  );
 
   const status = useMemo(() => {
     const lines = project.scenes.flatMap((s) => s.dialogues).filter((d) => d.text.trim().length > 0);
@@ -164,7 +183,7 @@ const WorkflowSteps: React.FC = () => {
             <button
               onClick={st.onClick}
               title={st.hint ? `${st.label}: ${st.hint} câu đã có giọng` : st.label}
-              className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full text-xs cursor-pointer border transition ${
+              className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full text-xs cursor-pointer border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
                 current
                   ? 'border-amber-400/60 bg-amber-500/10 text-amber-200'
                   : 'border-transparent text-slate-400 hover:text-white hover:bg-slate-800/70'
@@ -188,8 +207,19 @@ const WorkflowSteps: React.FC = () => {
 };
 
 export const TopBar: React.FC = () => {
-  const { activeTab, setActiveTab, setExportModalOpen, setThumbnailModalOpen, setMobileNavOpen, setDirectorModalOpen, setShortsModalOpen } =
-    useStudioStore();
+  const { activeTab, setActiveTab, setExportModalOpen, setThumbnailModalOpen, setMobileNavOpen, setDirectorModalOpen, setShortsModalOpen, setAiArtModalOpen } =
+    useStudioStore(
+      useShallow((s) => ({
+        activeTab: s.activeTab,
+        setActiveTab: s.setActiveTab,
+        setExportModalOpen: s.setExportModalOpen,
+        setThumbnailModalOpen: s.setThumbnailModalOpen,
+        setMobileNavOpen: s.setMobileNavOpen,
+        setDirectorModalOpen: s.setDirectorModalOpen,
+        setShortsModalOpen: s.setShortsModalOpen,
+        setAiArtModalOpen: s.setAiArtModalOpen,
+      }))
+    );
   const isProjectTab = PROJECT_TABS.includes(activeTab);
   const nav = getNavItem(activeTab);
 
@@ -221,32 +251,45 @@ export const TopBar: React.FC = () => {
             <button
               onClick={() => setDirectorModalOpen(true)}
               title="Đạo diễn tự động: chia góc máy, diễn xuất, chữ nhấn, đạo cụ theo lời thoại"
+              aria-label="Đạo diễn AI"
               className="ui-btn ui-btn-secondary text-xs px-3"
             >
-              <Clapperboard className="w-4 h-4 text-violet-400" />
+              <Clapperboard aria-hidden="true" className="w-4 h-4 text-violet-400" />
               <span className="hidden lg:inline">Đạo diễn AI</span>
+            </button>
+            <button
+              onClick={() => setAiArtModalOpen(true)}
+              title="AI phân tích kịch bản → tự thiết kế nhân vật & tự vẽ bối cảnh riêng"
+              aria-label="AI Vẽ Hình"
+              className="ui-btn ui-btn-secondary text-xs px-3"
+            >
+              <Palette aria-hidden="true" className="w-4 h-4 text-sky-400" />
+              <span className="hidden lg:inline">AI Vẽ Hình</span>
             </button>
             <button
               onClick={() => setShortsModalOpen(true)}
               title="Cắt 1–3 Shorts 30–60 giây từ đoạn hay nhất của video dài"
+              aria-label="Cắt Shorts"
               className="ui-btn ui-btn-secondary text-xs px-3"
             >
-              <Scissors className="w-4 h-4 text-emerald-400" />
+              <Scissors aria-hidden="true" className="w-4 h-4 text-emerald-400" />
               <span className="hidden lg:inline">Cắt Shorts</span>
             </button>
             <button
               onClick={() => setThumbnailModalOpen(true)}
               title="Tạo ảnh bìa 1080p có chữ hoặc tải ảnh khung gốc"
+              aria-label="Ảnh bìa"
               className="ui-btn ui-btn-secondary text-xs px-3"
             >
-              <Camera className="w-4 h-4 text-amber-400" />
+              <Camera aria-hidden="true" className="w-4 h-4 text-amber-400" />
               <span className="hidden lg:inline">Ảnh bìa</span>
             </button>
             <button
               onClick={() => setExportModalOpen(true)}
+              aria-label="Xuất video"
               className="ui-btn text-xs px-3 bg-rose-600 hover:bg-rose-500 text-white"
             >
-              <Video className="w-4 h-4" />
+              <Video aria-hidden="true" className="w-4 h-4" />
               <span className="hidden sm:inline">Xuất video</span>
             </button>
           </>

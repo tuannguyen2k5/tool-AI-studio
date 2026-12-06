@@ -1,9 +1,13 @@
 import type {
   AiSettings,
   AiShotPlan,
+  AutopilotConfig,
+  AutopilotRunRecord,
   BatchItem,
+  ChannelLearningBrief,
   ChannelProfile,
   CharacterDef,
+  ContentPlanItem,
   ExportJobState,
   FactCheckReport,
   MovieProject,
@@ -11,6 +15,17 @@ import type {
 } from '@shared/types';
 import type { PlatformCaptions } from '@shared/utils/platformCaptions';
 import type { VarietyReport } from '@shared/playbook/channelVariety';
+
+export interface AutopilotStatusResponse {
+  config: AutopilotConfig;
+  isRunning: boolean;
+  currentRunId: string | null;
+  nextRunAt?: string;
+  lastScheduledRunAt?: string;
+  learningBrief?: ChannelLearningBrief;
+  runs: AutopilotRunRecord[];
+  hasWebhook: boolean;
+}
 
 export interface ProjectSummary {
   id: string;
@@ -30,6 +45,27 @@ async function reqJson<T>(url: string, init?: RequestInit): Promise<T> {
   const data = await res.json();
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   return data as T;
+}
+
+export interface StorageDirStat {
+  files: number;
+  bytes: number;
+}
+
+export interface BgmFileItem {
+  id: string;
+  name: string;
+  url: string;
+  sizeBytes: number;
+}
+
+export interface StorageStats {
+  projects: StorageDirStat;
+  exports: StorageDirStat;
+  ttsCache: StorageDirStat;
+  ttsOrphan: StorageDirStat;
+  bgm: StorageDirStat;
+  bgmFiles: BgmFileItem[];
 }
 
 export interface BatchState {
@@ -52,6 +88,20 @@ export const api = {
     reqJson<{ plan: AiShotPlan; beats: number }>('/api/ai/shot-plan', {
       method: 'POST',
       body: JSON.stringify({ project, rawText }),
+    }),
+  designVisuals: (payload: {
+    project: MovieProject;
+    scope?: 'both' | 'characters' | 'backgrounds';
+    styleHint?: string;
+    sceneIds?: string[];
+    rawText?: string;
+  }) =>
+    reqJson<{
+      project: MovieProject;
+      summary: { charactersCount: number; backgroundsCount: number; scenesUpdated: number };
+    }>('/api/ai/design-visuals', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
   listBatch: () => reqJson<BatchState>('/api/batch'),
   addBatch: (items: Partial<BatchItem>[], autoStart: boolean) =>
@@ -127,6 +177,54 @@ export const api = {
         body: JSON.stringify({ project, autoFitDuration, persist: true }),
       }
     ),
+  synthesizeProjectStream: async (
+    project: MovieProject,
+    autoFitDuration: boolean,
+    onProgress: (done: number, total: number, text: string) => void
+  ): Promise<{ project: MovieProject; totalCount?: number; failedCount?: number }> => {
+    const res = await fetch('/api/tts/synthesize-project', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify({ project, autoFitDuration, persist: true }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error || `HTTP ${res.status}`);
+    }
+    const reader = res.body?.getReader();
+    if (!reader) {
+      return api.synthesizeProject(project, autoFitDuration);
+    }
+    const decoder = new TextDecoder();
+    let buf = '';
+    let result: { project: MovieProject; totalCount?: number; failedCount?: number } | null = null;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const blocks = buf.split('\n\n');
+      buf = blocks.pop() || '';
+      for (const block of blocks) {
+        const lines = block.split('\n');
+        let ev = 'message';
+        let dataStr = '';
+        for (const ln of lines) {
+          if (ln.startsWith('event:')) ev = ln.slice(6).trim();
+          else if (ln.startsWith('data:')) dataStr += ln.slice(5).trim();
+        }
+        if (!dataStr) continue;
+        const parsed = JSON.parse(dataStr);
+        if (ev === 'progress') onProgress(parsed.done || 0, parsed.total || 0, parsed.text || '');
+        else if (ev === 'done') result = parsed;
+        else if (ev === 'error') throw new Error(parsed.error || 'Lỗi tạo giọng đọc.');
+      }
+    }
+    if (!result) throw new Error('Kết nối tạo giọng đọc bị ngắt giữa chừng.');
+    return result;
+  },
 
   importJsonScript: (rawText: string, defaults: Record<string, unknown>, director?: string) =>
     reqJson<{ project: MovieProject }>('/api/ai/import-json', {
@@ -166,7 +264,13 @@ export const api = {
     ),
   startExport: (
     project: MovieProject,
-    options: { resolution: '1080p' | '720p'; fps: 30 | 24; burnSubtitles: boolean }
+    options: {
+      resolution: '1080p' | '720p';
+      fps: 30 | 24;
+      burnSubtitles: boolean;
+      normalizeLoudness?: boolean;
+      encoder?: 'cpu' | 'auto';
+    }
   ) =>
     reqJson<{ job: ExportJobState }>('/api/export/start', {
       method: 'POST',
@@ -174,4 +278,68 @@ export const api = {
     }),
   cancelExport: (jobId: string) =>
     reqJson<{ ok: boolean }>(`/api/export/cancel/${jobId}`, { method: 'POST' }),
+  createPublishKit: (project: MovieProject, jobIds: string[] = []) =>
+    reqJson<{ zipUrl: string; filename: string; includedFiles: string[]; sizeBytes: number }>(
+      '/api/export/publish-kit',
+      { method: 'POST', body: JSON.stringify({ project, jobIds }) }
+    ),
+
+  getStorageStats: () => reqJson<{ stats: StorageStats }>('/api/storage/stats'),
+  cleanStorage: (payload: {
+    cleanExports?: boolean;
+    keepLatestExports?: number;
+    cleanOrphanTts?: boolean;
+  }) =>
+    reqJson<{ deletedCount: number; freedBytes: number; stats: StorageStats }>(
+      '/api/storage/clean',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  listBgm: () => reqJson<{ files: BgmFileItem[] }>('/api/storage/bgm'),
+  uploadBgm: (payload: { name: string; audioBase64: string; ext: string }) =>
+    reqJson<{ file: BgmFileItem }>('/api/storage/bgm', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteBgm: (filename: string) =>
+    reqJson<{ ok: boolean; files: BgmFileItem[] }>(
+      `/api/storage/bgm/${encodeURIComponent(filename)}`,
+      { method: 'DELETE' }
+    ),
+  getAutopilot: () => reqJson<AutopilotStatusResponse>('/api/autopilot'),
+  updateAutopilotConfig: (patch: Partial<AutopilotConfig>) =>
+    reqJson<AutopilotStatusResponse>('/api/autopilot/config', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    }),
+  runAutopilotNow: (topic?: string) =>
+    reqJson<{ ok: boolean; message: string }>('/api/autopilot/run-now', {
+      method: 'POST',
+      body: JSON.stringify({ topic }),
+    }),
+  stopAutopilot: () =>
+    reqJson<{ ok: boolean }>('/api/autopilot/stop', { method: 'POST' }),
+  ideateAutopilot: (count?: number) =>
+    reqJson<{
+      added: ContentPlanItem[];
+      brief: ChannelLearningBrief;
+      contentQueue: ContentPlanItem[];
+    }>('/api/autopilot/ideate', {
+      method: 'POST',
+      body: JSON.stringify({ count }),
+    }),
+  approveAutopilotRun: (runId: string) =>
+    reqJson<{ run: AutopilotRunRecord }>(
+      `/api/autopilot/runs/${encodeURIComponent(runId)}/approve`,
+      { method: 'POST' }
+    ),
+  testAutopilotWebhook: () =>
+    reqJson<{ ok: boolean; statusCode?: number; error?: string }>(
+      '/api/autopilot/test-webhook',
+      { method: 'POST' }
+    ),
+  deleteAutopilotRun: (runId: string) =>
+    reqJson<{ ok: boolean }>(
+      `/api/autopilot/runs/${encodeURIComponent(runId)}`,
+      { method: 'DELETE' }
+    ),
 };

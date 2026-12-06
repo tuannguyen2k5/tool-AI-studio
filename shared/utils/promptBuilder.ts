@@ -22,6 +22,8 @@ export interface ScriptPromptOptions {
   director?: DirectorIntensity | 'off';
   /** Cho AI đọc kịch bản & lập kế hoạch góc máy trước khi dựng (tốn thêm 1–vài lượt gọi AI). Mặc định bật. */
   directorAi?: boolean;
+  /** Sau khi viết kịch bản xong, để AI tự thiết kế nhân vật & vẽ bối cảnh vector riêng cho phim */
+  autoDesignVisuals?: boolean;
 }
 
 const DENSITY_SPEC: Record<

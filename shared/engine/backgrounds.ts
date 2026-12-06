@@ -1,4 +1,4 @@
-import type { ArtStyle, AtmosphereEffect, NicheId } from '../types.js';
+import type { ArtStyle, AtmosphereEffect, CustomBackgroundSpec, NicheId } from '../types.js';
 import {
   ART_STYLE_CONFIGS,
   type CanvasCtx2D,
@@ -8,6 +8,7 @@ import {
   getFontString,
 } from './styleUtils.js';
 import { drawExtraBackground } from './backgroundsExtra.js';
+import { drawCustomBackground } from './customVisuals.js';
 
 export interface AtmosphereMeta {
   id: AtmosphereEffect;
@@ -87,11 +88,15 @@ export function drawBackground(
   timeSec: number,
   timeOfDay: 'day' | 'sunset' | 'night',
   artStyle: ArtStyle,
-  atmosphere: AtmosphereEffect = 'none'
+  atmosphere: AtmosphereEffect = 'none',
+  customBackgrounds?: Record<string, CustomBackgroundSpec>
 ): void {
   const skyColors = getSkyPalette(timeOfDay);
+  const customSpec = customBackgrounds?.[bgId];
 
-  switch (bgId) {
+  if (customSpec) {
+    drawCustomBackground(ctx, customSpec, width, height, timeSec, timeOfDay, artStyle);
+  } else switch (bgId) {
     case 'cho_que':
       drawChoQue(ctx, width, height, timeSec, skyColors, artStyle);
       break;

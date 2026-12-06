@@ -5,7 +5,7 @@
  */
 import type { MovieProject } from '../types.js';
 import { extractJsonBlock } from './promptBuilder.js';
-import { getSceneBounds } from '../engine/renderFrame.js';
+import { getSceneBounds } from '../engine/timeline.js';
 import { NICHE_PACKS } from '../niches/nichePacks.js';
 
 export interface PlatformCaptions {

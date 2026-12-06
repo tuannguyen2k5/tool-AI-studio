@@ -16,6 +16,7 @@ import {
   drawStyledRect,
   getFontString,
 } from './styleUtils.js';
+import { drawCharacterCustomLayers } from './customVisuals.js';
 
 export const CHARACTER_PRESETS: CharacterDef[] = [
   {
@@ -779,8 +780,9 @@ export function drawCharacter(
     ctx.restore();
   };
 
-  // 1. Back hair (for long hair)
+  // 1. Back hair (for long hair) & AI back accessories (cape, wings, backpack...)
   withHead(() => drawBackHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle));
+  drawCharacterCustomLayers(ctx, char.customLayers, 'back', u, t, artStyle);
 
   // 2. Legs & Shoes (thin cartoon legs like reference screenshot)
   const drawLeg = (hipX: number, angle: number) => {
@@ -814,8 +816,9 @@ export function drawCharacter(
   // 3. Back Arm
   if (!backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true);
 
-  // 4. Torso / Outfit
+  // 4. Torso / Outfit & AI body accessories (emblem, sash, armor plates...)
   drawOutfit(ctx, char, torsoW, torsoH, shoulderY, hipY, u, artStyle);
+  drawCharacterCustomLayers(ctx, char.customLayers, 'body', u, t, artStyle);
 
   if (backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true);
 
@@ -838,9 +841,10 @@ export function drawCharacter(
       lw
     );
 
-    // 7. Front Hair & Headwear
+    // 7. Front Hair & Headwear & AI head accessories
     drawFrontHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
     drawHeadwear(ctx, char.headwear, char.outfitAccentColor, headCY, headR, u, artStyle);
+    drawCharacterCustomLayers(ctx, char.customLayers, 'head', u, t, artStyle);
 
     // 8. Emotion FX badges (?, !, sweat, sparkle)
     drawEmotionFx(ctx, emotion, headCY, headR, u, t, artStyle);
@@ -1298,20 +1302,48 @@ function drawHeadAndFace(
   ctx.lineWidth = lw * 0.85;
   ctx.lineCap = 'round';
   if (mouthOpen > 0.08) {
-    // Dynamic talking viseme
-    const mw = headR * (mouthShape % 2 === 0 ? 0.22 : 0.15);
-    const mh = headR * (0.08 + mouthOpen * 0.17);
-    ctx.beginPath();
-    ctx.ellipse(0, mouthY, mw, mh, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#7f1d1d';
-    ctx.fill();
-    ctx.stroke();
-    // Tiny tongue
-    if (mouthOpen > 0.35) {
+    // 6 khẩu hình (viseme) tiếng Việt:
+    // 0: A/Ă/Â (mở rộng), 1: O/Ô/Ơ (tròn lớn), 2: U/Ư (tròn nhỏ chu môi),
+    // 3: E/Ê/I/Y (ngang rộng), 4: M/B/P (khép môi hẹp), 5: trung tính
+    const viseme = ((mouthShape % 6) + 6) % 6;
+    if (viseme === 4) {
       ctx.beginPath();
-      ctx.ellipse(0, mouthY + mh * 0.45, mw * 0.55, mh * 0.35, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#fb7185';
+      ctx.moveTo(-headR * 0.19, mouthY);
+      ctx.quadraticCurveTo(0, mouthY + headR * 0.03, headR * 0.19, mouthY);
+      ctx.stroke();
+    } else {
+      let mw = headR * 0.2;
+      let mh = headR * (0.08 + mouthOpen * 0.16);
+      if (viseme === 0) {
+        mw = headR * 0.24;
+        mh = headR * (0.12 + mouthOpen * 0.2);
+      } else if (viseme === 1) {
+        mw = headR * 0.16;
+        mh = headR * (0.13 + mouthOpen * 0.17);
+      } else if (viseme === 2) {
+        mw = headR * 0.11;
+        mh = headR * (0.09 + mouthOpen * 0.11);
+      } else if (viseme === 3) {
+        mw = headR * 0.26;
+        mh = headR * (0.06 + mouthOpen * 0.1);
+      }
+      ctx.beginPath();
+      ctx.ellipse(0, mouthY, mw, mh, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#7f1d1d';
       ctx.fill();
+      ctx.stroke();
+      if ((viseme === 0 || viseme === 3) && mh > headR * 0.11) {
+        ctx.beginPath();
+        ctx.rect(-mw * 0.65, mouthY - mh * 0.82, mw * 1.3, mh * 0.34);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      }
+      if (mouthOpen > 0.35 && viseme !== 2) {
+        ctx.beginPath();
+        ctx.ellipse(0, mouthY + mh * 0.45, mw * 0.55, mh * 0.35, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#fb7185';
+        ctx.fill();
+      }
     }
   } else {
     ctx.beginPath();
