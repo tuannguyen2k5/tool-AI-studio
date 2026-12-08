@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStudioStore, type MainTab } from './store/useStudioStore';
 import { Sidebar } from './components/layout/Sidebar';
@@ -77,6 +77,9 @@ function parseHashState(): { tab?: MainTab; projectId?: string } {
   };
 }
 
+/** Đọc hash một lần lúc tải trang (trước khi app kịp ghi đè), để F5 / mở link giữ đúng trang & dự án. */
+const INITIAL_HASH = parseHashState();
+
 export const App: React.FC = () => {
   const {
     activeTab,
@@ -126,27 +129,46 @@ export const App: React.FC = () => {
     }))
   );
 
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const initial = parseHashState();
-    initLoad().then(() => {
+    const initial = INITIAL_HASH;
+    initLoad().then(async () => {
       if (initial.tab) setActiveTab(initial.tab);
       if (initial.projectId && initial.projectId !== useStudioStore.getState().project.id) {
-        openProjectById(initial.projectId).catch(() => {});
+        await openProjectById(initial.projectId).catch(() => {});
       }
-    });
+    }).finally(() => setReady(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initLoad]);
 
   // Đồng bộ tab & id dự án lên URL hash để F5 giữ nguyên màn hình
   useEffect(() => {
+    if (!ready) return;
     const params = new URLSearchParams();
     params.set('tab', activeTab);
     if (projectId) params.set('project', projectId);
     const nextHash = `#${params.toString()}`;
     if (window.location.hash !== nextHash) {
-      window.history.replaceState(null, '', nextHash);
+      // Đổi trang → thêm vào lịch sử để nút Back/Forward của trình duyệt dùng được;
+      // chỉ đổi id dự án (cùng trang) thì thay thế, tránh lịch sử rác.
+      const prevTab = parseHashState().tab;
+      if (prevTab && prevTab !== activeTab) window.history.pushState(null, '', nextHash);
+      else window.history.replaceState(null, '', nextHash);
     }
-  }, [activeTab, projectId]);
+  }, [activeTab, projectId, ready]);
+
+  // Back/Forward của trình duyệt: quay về trang & dự án tương ứng
+  useEffect(() => {
+    const onPop = () => {
+      const st = parseHashState();
+      if (st.tab && st.tab !== useStudioStore.getState().activeTab) setActiveTab(st.tab);
+      if (st.projectId && st.projectId !== useStudioStore.getState().project.id) {
+        openProjectById(st.projectId).catch(() => {});
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [setActiveTab, openProjectById]);
 
   // Cảnh báo nếu đóng tab khi thay đổi chưa lưu xong
   useEffect(() => {

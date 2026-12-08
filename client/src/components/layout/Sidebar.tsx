@@ -46,7 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobile = false }) =
 
   return (
     <aside
-      className={`h-full flex flex-col bg-[#0f131b] border-r border-slate-800/90 select-none transition-[width] duration-200 ${
+      className={`h-full flex flex-col bg-[#0f131b] border-r border-slate-800/90 select-none overflow-hidden whitespace-nowrap transition-[width] duration-200 ${
         mobile ? 'w-72' : narrow ? 'w-[68px]' : 'w-60'
       }`}
       aria-label="Điều hướng chính"
@@ -154,14 +154,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobile = false }) =
         </button>
         <button
           onClick={() => setHelpModalOpen(true)}
-          title="Hướng dẫn nhanh & phím tắt"
-          aria-label={narrow ? 'Hướng dẫn & phím tắt' : undefined}
+          title="Hướng dẫn vận hành & phím tắt"
+          aria-label={narrow ? 'Hướng dẫn vận hành' : undefined}
           className={`w-full flex items-center gap-2.5 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
             narrow ? 'justify-center h-10' : 'px-2.5 py-2'
           }`}
         >
           <Keyboard aria-hidden="true" className="w-[18px] h-[18px] text-slate-400" />
-          {!narrow && <span className="flex-1 text-left">Hướng dẫn & phím tắt</span>}
+          {!narrow && <span className="flex-1 text-left">Hướng dẫn vận hành</span>}
         </button>
         {!mobile && (
           <button

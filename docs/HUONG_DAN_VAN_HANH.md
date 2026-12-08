@@ -1,0 +1,151 @@
+# Hướng dẫn vận hành Xưởng Hoạt Hình Code
+
+Bản hướng dẫn này đi theo đúng thứ tự bạn sẽ dùng app: khởi động, cài đặt lần đầu, làm một video bằng tay, rồi cho máy tự sản xuất. Phần cuối là cách xử lý sự cố thường gặp.
+
+## 1. Khởi động hằng ngày
+
+1. Mở PowerShell tại thư mục dự án (`D:\CODE\phim_AI`).
+2. Chạy `npm run dev`. Lệnh này bật cả máy chủ (cổng 3001) và giao diện (cổng 5173).
+3. Mở trình duyệt tại `http://localhost:5173`.
+4. Khi xong việc, bấm `Ctrl + C` trong cửa sổ PowerShell để tắt.
+
+Cần có sẵn: Node.js 20 trở lên, Python 3.10 trở lên và gói giọng đọc miễn phí (`pip install edge-tts`). FFmpeg đã đi kèm, không phải cài.
+
+**Dữ liệu nằm ở đâu:** mọi dự án, nhân vật, cài đặt, giọng đọc và video xuất ra đều nằm trong thư mục `data/` của dự án. Thư mục này **không** được đưa lên GitHub, nên hãy tự sao lưu nó (chép sang ổ khác hoặc Google Drive) định kỳ. Từng dự án cũng có thể tải về dạng `.json` bằng nút sao lưu ở Trang chủ.
+
+## 2. Cài đặt lần đầu
+
+Bấm **Cài đặt AI** ở góc dưới thanh bên trái.
+
+- **Nhà cung cấp AI:** chọn Google Gemini (khuyên dùng: rẻ, có tra nguồn Google), Anthropic Claude, hoặc OpenAI / DeepSeek / Groq / Ollama.
+- **API Key:** dán khóa của nhà cung cấp đã chọn. Khóa chỉ lưu trên máy bạn và không bao giờ hiện lại đầy đủ.
+- **Chưa có khóa?** Vẫn dùng được hết nhờ **chế độ 0đ**: app đưa bạn một đoạn prompt để dán vào ChatGPT, Gemini hoặc Claude bản web miễn phí, rồi bạn dán kết quả trả về lại vào app.
+- **Giọng đọc máy:** mặc định là Edge (miễn phí). Có thể đổi sang Azure, OpenAI hoặc ElevenLabs nếu có khóa.
+- **AI soát hình** cần một model xem được ảnh: Gemini Flash, Claude hoặc GPT-4o đều được. Model chỉ đọc chữ sẽ báo "không nhìn được ảnh".
+
+Dấu chấm cạnh chữ "Cài đặt AI": xanh là đã kết nối, vàng là chưa có khóa.
+
+**Nếu mới lập kênh**, vào **Khởi đầu kênh** trả lời vài câu hỏi. App sẽ đề xuất chủ đề kênh, nền tảng, lịch đăng và 10 ý tưởng video đầu tiên, rồi lưu vào hồ sơ kênh để các bước sau dùng.
+
+## 3. Làm một video, từng bước
+
+Khi đang mở một dự án, thanh trên cùng hiện các bước quy trình. Bước nào xong sẽ có dấu tích xanh. Menu **Công cụ** gom các công cụ AI theo đúng thứ tự dưới đây.
+
+### Bước 1: Tạo kịch bản
+
+Vào **Tạo video mới**.
+
+1. Chọn lĩnh vực (lịch sử, khoa học, tài chính, tâm lý, bí ẩn, công nghệ).
+2. Nhập chủ đề, hoặc bấm một ý tưởng gợi ý.
+3. Chọn khổ hình: **Ngang 16:9** cho YouTube, **Dọc 9:16** cho Shorts, TikTok và Reels.
+4. Chọn gói thời lượng và nhịp kể:
+   - **Dồn dập:** khoảng 15 giây mỗi đoạn, hợp video ngắn.
+   - **Kể chuyện liền mạch:** khoảng 30 giây mỗi đoạn, dùng mặc định.
+   - **Kể sâu chi tiết:** khoảng 50 giây mỗi đoạn.
+5. Để bật **Biên tập viên AI** (đọc lại cả kịch bản và chuốt lời kể) và **AI vẽ bối cảnh** nếu muốn hình đẹp hơn.
+6. Bấm **Bắt đầu tạo kịch bản & tra nguồn**. Video dài 25 phút trở lên sẽ được chia chương và viết lần lượt.
+
+Ở chế độ 0đ: bấm **Copy Prompt**, dán vào AI bản web, chép toàn bộ đoạn JSON nó trả lời rồi dán vào ô bên dưới và bấm **Nhập JSON & Mở Studio**. App tự sửa các lỗi JSON nhỏ.
+
+### Bước 2: Sửa lời, kiểm chứng và tạo giọng
+
+Vào **Kịch bản & Chấm điểm**.
+
+- Sửa lời kể trực tiếp. Mỗi cảnh là một **trường đoạn** (một nơi, một thời điểm) với lời kể liền một đoạn; app tự chia góc máy theo từng câu.
+- **Biên tập viên AI** có thể chạy lại bất cứ lúc nào. Nó không cho phép bản sửa làm mất con số, năm tháng hoặc rút ngắn quá 15%.
+- **Kiểm chứng sự kiện:** AI kiểm từng câu có năm, tên, con số và đánh dấu đúng, đáng ngờ hoặc sai kèm đề xuất sửa.
+- **Chấm điểm 4 nền tảng** (YouTube, Shorts, TikTok, Facebook Reels): nên đạt từ 80 điểm. Có nút áp dụng gợi ý tự động.
+- Bấm **Tạo toàn bộ giọng đọc TTS**. App tạo giọng, khớp khẩu hình từng chữ và xếp lại nhịp nghỉ giữa các câu.
+- Muốn dùng giọng thật: trong Studio, chọn câu thoại và bấm **Thu âm** (hoặc tải file giọng lên) ở bảng bên phải.
+
+### Bước 3: Bối cảnh và hình ảnh
+
+Mở menu **Công cụ** trên thanh trên cùng.
+
+- **Phân cảnh:** xem mỗi địa điểm trong truyện đang dùng bối cảnh nào. Cùng một nơi thì luôn cùng một bối cảnh. Nơi nào khớp kém sẽ được đánh dấu; bạn có thể đổi bối cảnh, bấm **AI vẽ riêng**, bật/tắt biến thể theo giờ trong ngày, hoặc **Về bối cảnh gốc**.
+- **AI vẽ hình:** AI đọc kịch bản rồi thiết kế nhân vật và vẽ bối cảnh vector riêng. Bối cảnh vẽ ra được tự chấm điểm; nếu dưới 65 điểm, AI vẽ lại một lần.
+- **Đạo diễn AI:** chia góc máy, cho nhân vật diễn, thêm chữ nhấn và đạo cụ theo lời kể. Chọn nhịp dựng: **Nhẹ nhàng** (video dài, kể chuyện), **Cân bằng**, hoặc **Sôi động** (TikTok, Reels). Chạy lại sau khi có giọng để khớp từng chữ. Những gì bạn sửa tay sẽ được giữ lại khi chạy lại.
+
+### Bước 4: Chỉnh trong Studio
+
+Vào **Studio dựng phim**.
+
+- Giữa là sân khấu xem trước, dưới là dòng thời gian (cảnh, chữ, lời thoại, động tác, đạo cụ), bên phải là bảng thuộc tính của thứ đang chọn.
+- Kéo các khối trên dòng thời gian để đổi thời điểm; bấm vào nhân vật, chữ, đạo cụ trên sân khấu để chỉnh.
+- Bảng phải còn có: nhạc nền (có thể tải nhạc MP3/WAV riêng), kiểu phụ đề (8 kiểu), chuyển cảnh mặc định, giọng người kể.
+- Phím tắt xem ở mục 9.
+
+### Bước 5: Soát lỗi
+
+- **Soát hình** (menu Công cụ): AI xem các khung hình chính và chỉ ra bối cảnh lệch, chữ che mặt, đạo cụ sai thời đại, khung bị cắt… Bấm sửa từng lỗi hoặc **Sửa tự động**. Có chế độ dán miễn phí: tải ảnh ghép và prompt, dán vào AI bản web.
+- **Soát phim (QA)** (menu Công cụ): kiểm lỗi kỹ thuật như câu chưa có giọng, chữ quá dài, ký tự lạ, sự kiện bị nghi sai. Nhiều lỗi có nút sửa nhanh.
+- **Đa dạng kênh** (trang Kịch bản): so với các video cùng chủ đề trước đó để tránh lặp bối cảnh, câu mở đầu, kiểu tiêu đề.
+
+### Bước 6: Xuất và đăng
+
+- **Ảnh bìa:** tạo ảnh 1080p có chữ lớn, nhãn góc, mũi tên chỉ điểm.
+- **Cắt Shorts:** app chọn 1–3 đoạn hay nhất của video dài, cắt thành video dọc 30–60 giây kèm câu mời xem bản đầy đủ.
+- **Xuất video** (nút đỏ): chọn 1080p hoặc 720p (nhanh gấp đôi), 30 hoặc 24 FPS, in phụ đề lên hình hay không, chuẩn âm lượng -14 LUFS, logo chìm và màn kết. Có thể xuất cùng lúc cả bản ngang và bản dọc. Nếu máy có card đồ họa, chọn **Tự nhận GPU** để xuất nhanh hơn.
+- **Gói đăng bài (.zip)** (trong hộp Xuất video, sau khi xuất xong): gồm MP4, phụ đề `.srt`, ảnh bìa và `metadata.txt` (tiêu đề, mô tả, hashtag theo từng nền tảng).
+
+Một file dọc 9:16 đăng được cùng lúc lên YouTube Shorts, TikTok và Facebook Reels.
+
+## 4. Phiên bản và hoàn tác
+
+- `Ctrl + Z` / `Ctrl + Y` để hoàn tác hoặc làm lại thao tác tay.
+- Trước mỗi thao tác AI (biên tập lời, vẽ hình, góc máy, tạo giọng, soát hình), app tự lưu một **phiên bản**. Mở ô chọn dự án trên thanh trên cùng → **Phiên bản** để xem bản đó khác gì và khôi phục. App giữ 10 bản gần nhất cho mỗi dự án; khôi phục cũng lưu bản hiện tại trước nên không bao giờ mất.
+
+## 5. Sản xuất hàng loạt
+
+Vào **Sản xuất hàng loạt**, xếp nhiều chủ đề vào hàng đợi. Máy làm lần lượt từng video: viết kịch bản → đạo diễn → giọng đọc → gắn nhận diện kênh → xuất MP4 và `.srt`. Hàng đợi được lưu lại, nên tắt app rồi mở lại vẫn chạy tiếp.
+
+## 6. Tự động hóa khép kín (Autopilot)
+
+Vào **Tự động hóa khép kín**. Máy tự làm trọn chu trình:
+
+1. Học từ số liệu các video đã đăng.
+2. Sinh ý tưởng mới và xếp vào lịch đăng.
+3. Viết kịch bản, AI vẽ hình, tạo giọng đọc.
+4. **AI soát hình** và tự sửa lỗi hình.
+5. Kiểm chứng sự kiện và chấm **Cổng kiểm duyệt** (điểm nền tảng, độ đa dạng, lỗi QA, điểm hình).
+6. Xuất MP4 (kèm bản khổ còn lại và Shorts nếu bật), đóng gói `.zip`.
+7. Gửi Webhook (Discord, n8n, Make, Zapier) nếu đạt; nếu không đạt thì giữ lại ở trạng thái **cần duyệt** kèm lý do.
+
+Cấu hình nên xem lại: chu kỳ chạy, độ dài mỗi tập, khổ hình, ngưỡng điểm chất lượng (mặc định 65), điểm hình tối thiểu (mặc định 6/10, đặt 0 để không chặn), Webhook URL. Bấm **Lưu cấu hình** sau khi đổi.
+
+Tập ở trạng thái **cần duyệt**: mở dự án đó, đọc lý do, sửa trong Studio, rồi xuất tay.
+
+## 7. Phát triển kênh
+
+- **Cẩm nang & Lịch đăng:** lộ trình 30 ngày, công thức câu mở đầu (hook), danh sách việc cần làm.
+- **Lịch tháng:** kéo thả ý tưởng vào ngày đăng.
+- **Số liệu sau đăng:** ghi lượt xem, tỷ lệ xem hết của từng video. Autopilot dùng số liệu này để chọn chủ đề tiếp theo.
+
+## 8. Xử lý sự cố
+
+- **Tạo giọng báo lỗi:** kiểm tra `python --version` và chạy lại `pip install edge-tts`. Edge đôi khi chặn tạm thời; chờ vài phút rồi tạo lại (các câu đã có giọng được giữ trong bộ nhớ đệm).
+- **AI báo "quá tải" / "high demand":** nhà cung cấp đang bận. Thử lại sau ít phút hoặc đổi model trong Cài đặt AI.
+- **Soát hình báo "không nhìn được ảnh":** model đang chọn không hỗ trợ ảnh; đổi sang Gemini Flash, Claude hoặc GPT-4o, hoặc dùng chế độ dán miễn phí.
+- **Trang trống, không thấy dự án:** máy chủ vừa khởi động lại. Đợi vài giây rồi tải lại trang (`F5`). Dữ liệu không mất.
+- **Xuất video chậm:** chọn 720p, 24 FPS, hoặc bật Tự nhận GPU.
+- **Ổ đĩa đầy:** Cài đặt AI → **Bộ nhớ & Dọn dẹp**: dọn file xuất cũ và giọng đọc không còn dùng.
+- **Lỡ tay làm hỏng dự án:** dùng **Phiên bản** để khôi phục (mục 4).
+
+## 9. Phím tắt trong Studio
+
+- `Space`: phát / tạm dừng
+- `S`: tách cảnh tại vị trí kim chạy
+- `Ctrl + D`: nhân bản cảnh đang chọn
+- `Delete`: xóa đối tượng hoặc cảnh đang chọn
+- `Ctrl + Z` / `Ctrl + Y`: hoàn tác / làm lại
+- `,` / `.`: sang cảnh trước / cảnh sau
+
+## 10. Danh sách kiểm tra trước khi đăng
+
+- [ ] Điểm nền tảng định đăng đạt từ 80.
+- [ ] Mọi câu đã có giọng đọc (bước "Giọng đọc" có dấu tích).
+- [ ] Kiểm chứng sự kiện không còn mục "sai".
+- [ ] Soát hình đạt từ 7/10 và không còn lỗi nặng.
+- [ ] Soát phim (QA) không còn lỗi đỏ.
+- [ ] Đã có ảnh bìa, tiêu đề và mô tả cho từng nền tảng.
+- [ ] Xem lại bản MP4 xuất ra ít nhất một lượt từ đầu đến cuối.

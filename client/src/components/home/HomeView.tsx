@@ -3,7 +3,11 @@ import {
   ArrowRight,
   CalendarClock,
   Clapperboard,
+  BookOpen,
+  Check,
   Download,
+  Eye,
+  LayoutGrid,
   FileText,
   Mic,
   Rocket,
@@ -21,6 +25,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useStudioStore } from '../../store/useStudioStore';
 import { api } from '../../api/client';
 import { formatMMSS } from '../layout/TopBar';
+import { getProjectProgress, openProgressStep } from '../../utils/projectProgress';
 
 export const FORMAT_META: Record<ContentPlanItem['format'], { label: string; short: string; cls: string }> = {
   yt_long: { label: 'YouTube dài 16:9', short: 'YouTube', cls: 'bg-rose-500/15 border-rose-500/40 text-rose-300' },
@@ -42,12 +47,15 @@ function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString('vi-VN');
 }
 
-const WORKFLOW = [
-  { icon: <Wand2 className="w-5 h-5" />, title: 'Ý tưởng & kịch bản', text: 'Chọn chủ đề, AI viết kịch bản chia cảnh có nguồn.', tab: 'create' as const },
-  { icon: <FileText className="w-5 h-5" />, title: 'Chấm điểm & sửa', text: 'Đạt ≥ 80 điểm cho YouTube, TikTok, Reels.', tab: 'script' as const },
-  { icon: <Mic className="w-5 h-5" />, title: 'Giọng đọc', text: 'Tạo giọng Edge miễn phí, tự khớp nhép miệng.', tab: 'script' as const },
-  { icon: <Clapperboard className="w-5 h-5" />, title: 'Dựng & soát lỗi', text: 'Chỉnh trên Studio, chạy Soát phim (QA).', tab: 'studio' as const },
-  { icon: <Video className="w-5 h-5" />, title: 'Xuất & đăng', text: 'MP4 + phụ đề, đăng 1 file lên nhiều nền tảng.', tab: 'export' as const },
+type WorkflowAction = 'create' | 'script' | 'storyboard' | 'studio' | 'review' | 'export';
+
+const WORKFLOW: { icon: React.ReactNode; title: string; text: string; action: WorkflowAction }[] = [
+  { icon: <Wand2 className="w-5 h-5" />, title: 'Ý tưởng & kịch bản', text: 'Chọn chủ đề, AI viết kịch bản chia trường đoạn, có nguồn.', action: 'create' },
+  { icon: <Mic className="w-5 h-5" />, title: 'Sửa lời & giọng đọc', text: 'Biên tập, kiểm chứng sự kiện, chấm điểm, tạo giọng.', action: 'script' },
+  { icon: <LayoutGrid className="w-5 h-5" />, title: 'Bối cảnh & hình', text: 'Phân cảnh theo địa điểm, AI vẽ nơi còn khớp kém.', action: 'storyboard' },
+  { icon: <Clapperboard className="w-5 h-5" />, title: 'Đạo diễn & Studio', text: 'Đạo diễn AI chia góc máy, chỉnh tay trên Studio.', action: 'studio' },
+  { icon: <Eye className="w-5 h-5" />, title: 'Soát hình & lỗi', text: 'AI xem khung hình, tự sửa; Soát phim (QA).', action: 'review' },
+  { icon: <Video className="w-5 h-5" />, title: 'Xuất & đăng', text: 'MP4 + phụ đề + ảnh bìa, cắt Shorts, gói đăng bài.', action: 'export' },
 ];
 
 export const HomeView: React.FC = () => {
@@ -61,6 +69,9 @@ export const HomeView: React.FC = () => {
     setExportModalOpen,
     setPendingCreateTopic,
     showToast,
+    setStoryboardModalOpen,
+    setVisualReviewModalOpen,
+    setHelpModalOpen,
   } = useStudioStore(
     useShallow((s) => ({
       projectsList: s.projectsList,
@@ -72,6 +83,9 @@ export const HomeView: React.FC = () => {
       setExportModalOpen: s.setExportModalOpen,
       setPendingCreateTopic: s.setPendingCreateTopic,
       showToast: s.showToast,
+      setStoryboardModalOpen: s.setStoryboardModalOpen,
+      setVisualReviewModalOpen: s.setVisualReviewModalOpen,
+      setHelpModalOpen: s.setHelpModalOpen,
     }))
   );
   const [query, setQuery] = useState('');
@@ -107,21 +121,31 @@ export const HomeView: React.FC = () => {
   };
 
   const niche = channelProfile ? NICHE_PACKS[channelProfile.primaryNiche] : null;
+  const hasCurrent = projectsList.some((p) => p.id === project.id);
+  const progress = useMemo(() => getProjectProgress(project), [project]);
+
+  const runWorkflow = (a: WorkflowAction) => {
+    if (a === 'create' || a === 'script' || a === 'studio') return setActiveTab(a);
+    if (a === 'export') return setExportModalOpen(true);
+    setActiveTab('studio');
+    if (a === 'storyboard') setStoryboardModalOpen(true);
+    else setVisualReviewModalOpen(true);
+  };
 
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         {/* Hero */}
-        <section className="ui-card relative overflow-hidden p-6 sm:p-8 ui-fade-up">
+        <section className="ui-card relative overflow-hidden p-5 sm:p-6 ui-fade-up">
           <div className="absolute -right-16 -top-16 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
           <div className="absolute right-24 -bottom-24 w-64 h-64 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
-          <div className="relative flex flex-col xl:flex-row xl:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
+          <div className="relative flex flex-col gap-4">
+            <div className="space-y-1.5">
               <div className="text-xs font-semibold text-amber-300">
                 {niche ? `${niche.icon} ${channelProfile?.channelName}` : 'Xưởng Hoạt Hình Code'}
               </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-white leading-tight">
-                Làm video hoạt hình cho YouTube, TikTok & Facebook Reels — từ ý tưởng tới file MP4.
+              <h2 className="text-xl sm:text-2xl font-black text-white leading-tight">
+                Làm video hoạt hình từ ý tưởng tới file MP4
               </h2>
               <p className="text-sm text-slate-400">
                 {channelProfile
@@ -142,9 +166,59 @@ export const HomeView: React.FC = () => {
                   <Rocket className="w-4 h-4" /> Mới bắt đầu? Nhận kế hoạch kênh
                 </button>
               )}
+              <button onClick={() => setHelpModalOpen(true)} className="ui-btn ui-btn-ghost px-4 py-2.5">
+                <BookOpen className="w-4 h-4 text-sky-300" /> Hướng dẫn vận hành
+              </button>
             </div>
           </div>
         </section>
+
+        {/* Tiếp tục dự án đang mở */}
+        {hasCurrent && (
+          <section className="ui-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center gap-4 ui-fade-up" aria-label="Tiếp tục làm">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Tiếp tục làm</div>
+              <div className="text-base font-bold text-white truncate">{project.title}</div>
+              <ol className="flex flex-wrap items-center gap-1.5" aria-label="Tiến độ">
+                {progress.steps.map((st, i) => (
+                  <li key={st.key}>
+                    <button
+                      onClick={() => openProgressStep(st)}
+                      title={st.hint}
+                      className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full text-xs border cursor-pointer ${
+                        st.done
+                          ? 'border-emerald-500/30 text-emerald-200 hover:bg-emerald-500/10'
+                          : st.key === progress.next.key
+                            ? 'border-amber-400/60 bg-amber-500/10 text-amber-200'
+                            : 'border-slate-700 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                          st.done ? 'bg-emerald-500 text-slate-950' : st.key === progress.next.key ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {st.done ? <Check className="w-3 h-3" /> : i + 1}
+                      </span>
+                      {st.label}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <p className="text-xs text-slate-400">
+                Bước tiếp theo: <span className="text-slate-200 font-semibold">{progress.next.label}</span> — {progress.next.hint}.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <button onClick={() => openProgressStep(progress.next)} className="ui-btn ui-btn-primary px-4 py-2">
+                Làm tiếp: {progress.next.label} <ArrowRight className="w-4 h-4" />
+              </button>
+              <button onClick={() => setActiveTab('studio')} className="ui-btn ui-btn-secondary px-4 py-2">
+                <Clapperboard className="w-4 h-4" /> Mở Studio
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* Stats */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -165,11 +239,11 @@ export const HomeView: React.FC = () => {
         {/* Workflow */}
         <section className="space-y-3">
           <h3 className="text-sm font-bold text-white">Quy trình làm 1 video</h3>
-          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3">
             {WORKFLOW.map((w, i) => (
               <li key={w.title}>
                 <button
-                  onClick={() => (w.tab === 'export' ? setExportModalOpen(true) : setActiveTab(w.tab))}
+                  onClick={() => runWorkflow(w.action)}
                   className="group w-full h-full text-left ui-card p-4 hover:border-amber-500/50 transition cursor-pointer"
                 >
                   <div className="flex items-center justify-between">
