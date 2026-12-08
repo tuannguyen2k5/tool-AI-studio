@@ -270,6 +270,86 @@ function drawStaticLines(
   ctx.restore();
 }
 
+// ---------- Chia trang phụ đề chữ chạy theo cụm nghĩa ----------
+const STRIP = /^[\s"“”'‘’()[\]«»…-]+|[\s"“”'‘’()[\]«»-]+$/g;
+const bare = (w: string) => w.replace(STRIP, '');
+const isCap = (w: string) => /^\p{Lu}/u.test(bare(w));
+const isNum = (w: string) => /^\d/.test(bare(w));
+/** Từ không nên đứng cuối trang (đứng một mình thì câu bị treo) */
+const DANGLING = new Set(
+  'của và với cho là thì mà những các một nhiều đã đang sẽ bị được không chưa rất quá như để từ tại trong ngoài trên dưới về theo khi nếu vì do bởi nhưng hay hoặc ông bà anh chị vị người ngài tướng vua quân năm tháng ngày thế kỷ lúc này ấy đó'.split(' ')
+);
+/** Từ mở một cụm mới: ngắt NGAY TRƯỚC chúng là tự nhiên */
+const PHRASE_START = new Set(
+  'và để đã đang sẽ khi nhưng mà rồi thì tại trong từ cho với của vì do nếu hay hoặc lại cũng còn chỉ vẫn bèn liền'.split(' ')
+);
+/** Đơn vị đi sau số: không tách khỏi số đứng trước */
+const UNITS = /^(tuổi|năm|tháng|ngày|giờ|phút|giây|người|quân|vạn|nghìn|ngàn|triệu|tỷ|lần|km|mét|m|kg|%|đồng|chiếc|con|cây)$/i;
+
+/** Điểm (âm = xấu) cho việc ngắt trang NGAY SAU từ thứ i */
+function breakScore(words: string[], i: number): number {
+  const a = words[i];
+  const b = words[i + 1];
+  if (b === undefined) return 6;
+  let sc = 0;
+  if (/[.!?…]["”’)]?$/.test(a)) sc += 5;
+  else if (/[,;:—–]["”’)]?$/.test(a)) sc += 3;
+  const ab = bare(a).toLowerCase();
+  // Tên riêng nhiều tiếng: "Trần Bình Trọng", "Mông Cổ" — không cắt giữa
+  if (isCap(a) && isCap(b) && !/[.!?,;:…]$/.test(a)) sc -= 6;
+  if (isNum(a) && UNITS.test(bare(b))) sc -= 5;
+  if (isNum(b) && /^(năm|tháng|ngày|thế|kỷ|số|lúc)$/i.test(ab)) sc -= 5;
+  if (DANGLING.has(ab) && !/[.!?,;:…]$/.test(a)) sc -= 2.5;
+  else if (PHRASE_START.has(bare(b).toLowerCase())) sc += 2;
+  return sc;
+}
+
+const chunkCache = new WeakMap<WordTiming[], Map<number, number[]>>();
+
+/**
+ * Chia các từ thành trang ≤ maxWords (+1 khi cần giữ trọn tên riêng / số + đơn vị),
+ * ưu tiên ngắt sau dấu câu, không cắt giữa tên riêng, không để từ nối treo cuối trang.
+ * Trả về chỉ số từ bắt đầu mỗi trang.
+ */
+export function planCaptionChunks(words: string[], maxWords: number): number[] {
+  const n = words.length;
+  if (n === 0) return [];
+  const minWords = Math.max(1, Math.ceil(maxWords / 2));
+  // Quy hoạch động: tổng điểm tốt nhất để phủ từ i..n-1
+  const best = new Array<number>(n + 1).fill(-Infinity);
+  const next = new Array<number>(n + 1).fill(n);
+  best[n] = 0;
+  for (let i = n - 1; i >= 0; i--) {
+    for (let len = 1; len <= maxWords + 1 && i + len <= n; len++) {
+      const end = i + len; // trang [i, end)
+      let sc = breakScore(words, end - 1) + best[end];
+      if (len > maxWords) sc -= 2.5; // vượt cỡ chỉ khi đáng
+      if (len < minWords && end < n) sc -= (minWords - len) * 1.5; // trang quá ngắn
+      sc -= 1; // mỗi trang tốn một lần đổi chữ: ưu tiên ít trang
+      if (sc > best[i]) {
+        best[i] = sc;
+        next[i] = end;
+      }
+    }
+  }
+  const starts: number[] = [];
+  for (let i = 0; i < n; i = next[i]) starts.push(i);
+  return starts;
+}
+
+function chunkBounds(timings: WordTiming[], idx: number, maxWords: number): [number, number] {
+  let byMax = chunkCache.get(timings);
+  if (!byMax) chunkCache.set(timings, (byMax = new Map()));
+  let starts = byMax.get(maxWords);
+  if (!starts) {
+    starts = planCaptionChunks(timings.map((t) => t.word), maxWords);
+    byMax.set(maxWords, starts);
+  }
+  let k = 0;
+  while (k + 1 < starts.length && starts[k + 1] <= idx) k++;
+  return [starts[k], k + 1 < starts.length ? starts[k + 1] : timings.length];
+}
+
 function drawKineticWords(
   ctx: CanvasCtx2D,
   dlg: DialogueClip,
@@ -302,8 +382,8 @@ function drawKineticWords(
         : vertical
           ? 6
           : 10;
-  const chunkStart = Math.floor(idx / chunkSize) * chunkSize;
-  const rawChunk = timings.slice(chunkStart, chunkStart + chunkSize);
+  const [chunkStart, chunkEnd] = chunkBounds(timings, idx, chunkSize);
+  const rawChunk = timings.slice(chunkStart, chunkEnd);
   const chunk =
     style === 'typewriter'
       ? rawChunk.slice(0, Math.max(1, idx - chunkStart + 1))
