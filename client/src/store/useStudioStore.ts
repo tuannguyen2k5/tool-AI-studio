@@ -74,6 +74,7 @@ interface StudioState {
   helpModalOpen: boolean;
   directorModalOpen: boolean;
   shortsModalOpen: boolean;
+  storyboardModalOpen: boolean;
   aiArtModalOpen: boolean;
   /** null = tự động (thu gọn khi ở Studio), true/false = người dùng đã chọn */
   sidebarCollapsed: boolean | null;
@@ -120,6 +121,7 @@ interface StudioState {
   setHelpModalOpen: (open: boolean) => void;
   setDirectorModalOpen: (open: boolean) => void;
   setShortsModalOpen: (open: boolean) => void;
+  setStoryboardModalOpen: (open: boolean) => void;
   setAiArtModalOpen: (open: boolean) => void;
   toggleSidebar: (currentlyCollapsed: boolean) => void;
   setMobileNavOpen: (open: boolean) => void;
@@ -190,6 +192,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   helpModalOpen: false,
   directorModalOpen: false,
   shortsModalOpen: false,
+  storyboardModalOpen: false,
   aiArtModalOpen: false,
   sidebarCollapsed: readSidebarPref(),
   mobileNavOpen: false,
@@ -518,6 +521,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setHelpModalOpen: (open) => set({ helpModalOpen: open }),
   setDirectorModalOpen: (open) => set({ directorModalOpen: open }),
   setShortsModalOpen: (open) => set({ shortsModalOpen: open }),
+  setStoryboardModalOpen: (open) => set({ storyboardModalOpen: open }),
   setAiArtModalOpen: (open) => set({ aiArtModalOpen: open }),
   toggleSidebar: (currentlyCollapsed) => {
     const next = !currentlyCollapsed;

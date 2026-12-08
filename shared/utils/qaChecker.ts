@@ -1,6 +1,8 @@
 import type { AtmosphereEffect, MovieProject, QaIssue } from '../types.js';
 import { pickNextDiverseBackground } from './backgroundDiversifier.js';
 import { factCheckQaIssues } from '../factcheck/factCheck.js';
+import { isSameLocation } from './location.js';
+import { groupScenesByLocation, weakLocations } from '../director/locationBible.js';
 
 export function runProjectQa(project: MovieProject): QaIssue[] {
   const issues: QaIssue[] = [];
@@ -17,6 +19,36 @@ export function runProjectQa(project: MovieProject): QaIssue[] {
   }
 
   issues.push(...factCheckQaIssues(project));
+
+  // Bối cảnh theo địa điểm: địa điểm chưa có bối cảnh hợp, hoặc 1 địa điểm mà mỗi trường đoạn một kiểu
+  const locGroups = groupScenesByLocation(project);
+  for (const loc of weakLocations(project)) {
+    const first = locGroups.find((g) => g.key === loc.key)?.scenes[0];
+    issues.push({
+      id: `qa-locweak-${loc.key}`,
+      severity: 'warning',
+      sceneId: first?.id,
+      sceneTitle: first?.title,
+      code: 'LOCATION_WEAK_MATCH',
+      message: `Địa điểm “${loc.name}” chưa có bối cảnh vẽ sẵn nào khớp — đang tạm dùng bối cảnh gần nhất.`,
+      suggestion: 'Mở “Phân cảnh” → bấm “AI vẽ riêng” cho địa điểm này, hoặc tự chọn bối cảnh khác.',
+      autoFixable: false,
+    });
+  }
+  for (const g of locGroups) {
+    if (new Set(g.scenes.map((s) => s.backgroundId)).size > 1) {
+      issues.push({
+        id: `qa-locmix-${g.key}`,
+        severity: 'warning',
+        sceneId: g.scenes[0].id,
+        sceneTitle: g.scenes[0].title,
+        code: 'LOCATION_INCONSISTENT',
+        message: `Cùng địa điểm “${g.name}” nhưng ${g.scenes.length} trường đoạn đang dùng bối cảnh khác nhau.`,
+        suggestion: 'Mở “Phân cảnh” và chọn một bối cảnh cho cả địa điểm để người xem không bị lạc.',
+        autoFixable: false,
+      });
+    }
+  }
 
   for (let sIdx = 0; sIdx < project.scenes.length; sIdx++) {
     const scene = project.scenes[sIdx];
@@ -35,16 +67,22 @@ export function runProjectQa(project: MovieProject): QaIssue[] {
       }
     }
     const prevScene = sIdx > 0 ? project.scenes[sIdx - 1] : null;
-    if (prevScene && prevScene.backgroundId === scene.backgroundId) {
+    if (prevScene && prevScene.backgroundId === scene.backgroundId && !(prevScene.location && scene.location && isSameLocation(prevScene, scene))) {
+      // Hai địa điểm khác nhau nhưng cùng khớp một bối cảnh vẽ sẵn (vd 2 trận địa): đổi bừa sẽ sai địa điểm → gợi ý AI vẽ riêng
+      const located = Boolean(prevScene.location && scene.location);
       issues.push({
         id: `qa-repeatbg-${scene.id}`,
-        severity: 'warning',
+        severity: located ? 'info' : 'warning',
         sceneId: scene.id,
         sceneTitle: scene.title,
         code: 'REPETITIVE_BACKGROUND',
-        message: `Cảnh "${scene.title}" dùng trùng bối cảnh với cảnh liền trước ("${prevScene.title}").`,
-        suggestion: 'Đổi sang bối cảnh phù hợp khác để mỗi timeframe có sự mới mẻ.',
-        autoFixable: true,
+        message: located
+          ? `“${scene.location}” và “${prevScene.location}” là hai nơi khác nhau nhưng đang dùng chung một bối cảnh vẽ sẵn.`
+          : `Cảnh "${scene.title}" dùng trùng bối cảnh với cảnh liền trước ("${prevScene.title}").`,
+        suggestion: located
+          ? 'Mở “Phân cảnh” → “AI vẽ riêng” cho một trong hai địa điểm để người xem thấy đã đổi nơi.'
+          : 'Đổi sang bối cảnh phù hợp khác để mỗi timeframe có sự mới mẻ.',
+        autoFixable: !located,
       });
     }
 

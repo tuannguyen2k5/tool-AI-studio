@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   FolderOpen,
+  LayoutGrid,
   Clapperboard,
   Menu,
   Palette,
@@ -207,7 +208,7 @@ const WorkflowSteps: React.FC = () => {
 };
 
 export const TopBar: React.FC = () => {
-  const { activeTab, setActiveTab, setExportModalOpen, setThumbnailModalOpen, setMobileNavOpen, setDirectorModalOpen, setShortsModalOpen, setAiArtModalOpen } =
+  const { activeTab, setActiveTab, setExportModalOpen, setThumbnailModalOpen, setMobileNavOpen, setDirectorModalOpen, setShortsModalOpen, setAiArtModalOpen, setStoryboardModalOpen } =
     useStudioStore(
       useShallow((s) => ({
         activeTab: s.activeTab,
@@ -218,6 +219,7 @@ export const TopBar: React.FC = () => {
         setDirectorModalOpen: s.setDirectorModalOpen,
         setShortsModalOpen: s.setShortsModalOpen,
         setAiArtModalOpen: s.setAiArtModalOpen,
+        setStoryboardModalOpen: s.setStoryboardModalOpen,
       }))
     );
   const isProjectTab = PROJECT_TABS.includes(activeTab);
@@ -256,6 +258,15 @@ export const TopBar: React.FC = () => {
             >
               <Clapperboard aria-hidden="true" className="w-4 h-4 text-violet-400" />
               <span className="hidden lg:inline">Đạo diễn AI</span>
+            </button>
+            <button
+              onClick={() => setStoryboardModalOpen(true)}
+              title="Bảng phân cảnh: xem & sửa bối cảnh cho từng địa điểm trong truyện"
+              aria-label="Phân cảnh"
+              className="ui-btn ui-btn-secondary text-xs px-3"
+            >
+              <LayoutGrid aria-hidden="true" className="w-4 h-4 text-rose-400" />
+              <span className="hidden lg:inline">Phân cảnh</span>
             </button>
             <button
               onClick={() => setAiArtModalOpen(true)}

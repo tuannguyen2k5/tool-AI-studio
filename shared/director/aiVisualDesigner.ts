@@ -175,7 +175,7 @@ export function buildVisualDesignPrompt(
   const scenesSummary = targetScenes
     .map((s, idx) => {
       const text = s.dialogues.map((d) => `${d.speakerName}: ${d.text}`).join(' ');
-      return `- Cảnh ${idx + 1} (sceneId="${s.id}", tiêu đề="${s.title}", hiện tại="${s.backgroundId}", timeOfDay="${s.timeOfDay}"): ${text}${s.notes ? ` [Ghi chú hình: ${s.notes}]` : ''}`;
+      return `- Cảnh ${idx + 1} (sceneId="${s.id}", tiêu đề="${s.title}"${s.location ? `, ĐỊA ĐIỂM="${s.location}"` : ''}, hiện tại="${s.backgroundId}", timeOfDay="${s.timeOfDay}"): ${text}${s.notes ? ` [Ghi chú hình: ${s.notes}]` : ''}`;
     })
     .join('\n');
 
@@ -210,6 +210,7 @@ QUY TẮC TỰ VẼ BỐI CẢNH (declarative Canvas 2D vector, tọa độ chu�
 - "layers": 6–14 lớp vẽ từ xa tới gần kết hợp "op":"motif" và hình cơ bản ("rect", "circle", "ellipse", "polygon", "line", "arc", "text").
 - Các "motif" dựng sẵn đẹp mắt: ${VALID_MOTIFS.join(', ')}. Mỗi motif nhận x, y, w, h, color, accent, count, anim ("none"|"float"|"sway"|"pulse"|"drift"|"flicker").
 - Đảm bảo nền hài hòa và KHÔNG cùng màu chìm nhân vật ở khu vực đứng (y ~ 0.6..0.9). Mỗi cảnh nên có bối cảnh phù hợp diễn biến câu thoại!
+- Bối cảnh phải vẽ ĐÚNG ĐỊA ĐIỂM ghi trong cảnh (địa hình, công trình, thời đại). Các cảnh cùng ĐỊA ĐIỂM dùng CHUNG một bối cảnh (cùng backgroundId), chỉ đổi timeOfDay/atmosphere nếu thời gian đổi.
 
 TRẢ VỀ DUY NHẤT 1 OBJECT JSON THUẦN (không giải thích):
 {

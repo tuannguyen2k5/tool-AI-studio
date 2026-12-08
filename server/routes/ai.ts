@@ -9,6 +9,8 @@ import {
   generateShotPlanWithAi,
   factCheckWithAi,
   polishScriptWithAi,
+  drawWeakLocationsWithAi,
+  unifyLocationBackgrounds,
 } from '../services/aiService.js';
 import {
   applyVisualDesignToProject,
@@ -175,6 +177,18 @@ aiRouter.post('/shot-plan', async (req, res) => {
   }
 });
 
+aiRouter.post('/draw-locations', async (req, res) => {
+  try {
+    const { project, keys } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    const result = await drawWeakLocationsWithAi(project, Array.isArray(keys) ? keys.map(String) : undefined);
+    if (result.drawn === 0) return res.status(400).json({ error: 'AI chưa vẽ được bối cảnh cho địa điểm này — hãy thử lại.' });
+    res.json(result);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 aiRouter.post('/design-visuals', async (req, res) => {
   try {
     const { project, scope = 'both', styleHint, sceneIds, rawText } = req.body ?? {};
@@ -188,11 +202,11 @@ aiRouter.post('/design-visuals', async (req, res) => {
     if (typeof rawText === 'string' && rawText.trim()) {
       const design = parseVisualDesignReply(rawText, project);
       const applied = applyVisualDesignToProject(project, design, opts);
-      return res.json({ ...applied, design });
+      return res.json({ ...applied, project: unifyLocationBackgrounds(applied.project), design });
     }
 
     const result = await designProjectVisualsWithAi(project, opts);
-    res.json(result);
+    res.json({ ...result, project: unifyLocationBackgrounds(result.project) });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }

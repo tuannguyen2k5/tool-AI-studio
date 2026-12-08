@@ -17,6 +17,13 @@ import {
 } from '../../shared/utils/promptBuilder.js';
 import { DRAFTS_DIR, getSettings, writeJsonAtomic } from '../utils/storage.js';
 import { applyScriptEdits, buildScriptEditorPrompt, type ScriptEditResult } from '../../shared/utils/scriptEditor.js';
+import {
+  adoptCustomBackgroundsForLocations,
+  groupScenesByLocation,
+  planLocations,
+  setLocationBackground,
+  weakLocations,
+} from '../../shared/director/locationBible.js';
 import { directProject } from '../../shared/director/autoDirector.js';
 import { buildShotPlanPrompt, chunkScenesForPlan, parseShotPlan } from '../../shared/director/aiShotPlan.js';
 import {
@@ -242,15 +249,7 @@ export async function generateFullMovieWithAi(
     const polished = await maybePolish(parsed.project, opts, onProgress);
     onProgress?.('Đạo diễn tự động đang chia góc máy, dàn dựng diễn xuất & đạo cụ...', 90);
     let directed = await applyDirector(polished, opts, onProgress);
-    if (opts.autoDesignVisuals) {
-      try {
-        onProgress?.('Họa sĩ AI đang thiết kế nhân vật & vẽ bối cảnh riêng cho kịch bản...', 96);
-        const designed = await designProjectVisualsWithAi(directed, { scope: 'both' });
-        directed = designed.project;
-      } catch (err: any) {
-        console.warn('AI tự vẽ hình lỗi, giữ nguyên bối cảnh mặc định:', err?.message);
-      }
-    }
+    directed = await designVisualsForGeneration(directed, opts, onProgress);
     onProgress?.('Hoàn tất kịch bản!', 100);
     return directed;
   }
@@ -360,15 +359,7 @@ export async function generateFullMovieWithAi(
   const polished = await maybePolish(validated.project, opts, onProgress);
   onProgress?.('Đạo diễn tự động đang dàn dựng toàn bộ các chương...', 97);
   let directed = await applyDirector(polished, opts, onProgress);
-  if (opts.autoDesignVisuals) {
-    try {
-      onProgress?.('Họa sĩ AI đang thiết kế nhân vật & vẽ bối cảnh riêng...', 99);
-      const designed = await designProjectVisualsWithAi(directed, { scope: 'both' });
-      directed = designed.project;
-    } catch (err: any) {
-      console.warn('AI tự vẽ hình lỗi, giữ nguyên bối cảnh mặc định:', err?.message);
-    }
-  }
+  directed = await designVisualsForGeneration(directed, opts, onProgress);
   onProgress?.('Hoàn tất toàn bộ các chương!', 100);
   return directed;
 }
@@ -400,6 +391,62 @@ export async function polishScriptWithAi(project: MovieProject): Promise<ScriptE
   }
   const score = scores.length ? Number((scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)) : undefined;
   return { project: current, changed, rejected, score, notes: notes.slice(0, 8) };
+}
+
+/**
+ * Địa điểm khớp kém với kho bối cảnh vẽ sẵn → nhờ AI vẽ riêng một bối cảnh cho mỗi địa điểm đó
+ * (vẽ theo trường đoạn đầu tiên, rồi dùng chung cho mọi trường đoạn cùng địa điểm).
+ */
+export async function drawWeakLocationsWithAi(
+  project: MovieProject,
+  keys?: string[]
+): Promise<{ project: MovieProject; drawn: number }> {
+  // Dự án cũ chưa có sổ địa điểm: lập sổ trước để các địa điểm khác cũng được ghi nhận
+  if (!project.locations?.length && project.scenes.some((s) => s.location)) project = planLocations(project).project;
+  const targetKeys = keys && keys.length > 0 ? keys : weakLocations(project).map((w) => w.key);
+  if (targetKeys.length === 0) return { project, drawn: 0 };
+  const groups = groupScenesByLocation(project).filter((g) => targetKeys.includes(g.key));
+  if (groups.length === 0) return { project, drawn: 0 };
+  const sceneIds = groups.map((g) => g.scenes[0].id);
+  const designed = await designProjectVisualsWithAi(project, { scope: 'backgrounds', sceneIds });
+  const next = designed.project;
+  const drawn = adoptCustomBackgroundsForLocations(next, sceneIds);
+  return { project: next, drawn };
+}
+
+/** Sau khi AI vẽ bối cảnh cho cả phim: ép mọi trường đoạn cùng địa điểm dùng chung một bối cảnh. */
+export function unifyLocationBackgrounds(project: MovieProject): MovieProject {
+  if (!project.scenes.some((s) => s.location)) return project;
+  const next: MovieProject = JSON.parse(JSON.stringify(project));
+  for (const g of groupScenesByLocation(next)) {
+    const votes = new Map<string, number>();
+    for (const sc of g.scenes) votes.set(sc.backgroundId, (votes.get(sc.backgroundId) ?? 0) + 1);
+    const top = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (top) setLocationBackground(next, g.key, top, next.customBackgrounds?.[top] ? 'custom' : 'ai');
+  }
+  return next;
+}
+
+/** Hình ảnh khi tạo phim: AI vẽ cả phim (nếu bật) hoặc chỉ vẽ các địa điểm khớp kém. Lỗi không chặn quy trình. */
+async function designVisualsForGeneration(
+  project: MovieProject,
+  opts: ScriptPromptOptions,
+  onProgress?: (step: string, percent: number) => void
+): Promise<MovieProject> {
+  try {
+    if (opts.autoDesignVisuals) {
+      onProgress?.('Họa sĩ AI đang thiết kế nhân vật & vẽ bối cảnh riêng cho từng địa điểm...', 96);
+      const designed = await designProjectVisualsWithAi(project, { scope: 'both' });
+      return unifyLocationBackgrounds(designed.project);
+    }
+    if (weakLocations(project).length > 0 && opts.drawWeakLocations !== false) {
+      onProgress?.('Họa sĩ AI đang vẽ bối cảnh riêng cho các địa điểm chưa có sẵn trong kho...', 96);
+      return (await drawWeakLocationsWithAi(project)).project;
+    }
+  } catch (err: any) {
+    console.warn('AI vẽ bối cảnh lỗi, giữ bối cảnh có sẵn:', err?.message);
+  }
+  return project;
 }
 
 /** Bước biên tập khi tạo phim: lỗi thì giữ bản nháp, không chặn quy trình. */

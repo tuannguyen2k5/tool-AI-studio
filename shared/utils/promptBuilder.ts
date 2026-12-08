@@ -7,6 +7,7 @@ import { PROP_CATALOG } from '../engine/props.js';
 import { NICHE_PACKS } from '../niches/nichePacks.js';
 import { diversifyProjectBackgrounds } from './backgroundDiversifier.js';
 import { unjustifiedRepeatRatio } from './location.js';
+import { planLocations } from '../director/locationBible.js';
 
 export type DialogueDensity = 'short' | 'medium' | 'deep';
 
@@ -23,6 +24,8 @@ export interface ScriptPromptOptions {
   director?: DirectorIntensity | 'off';
   /** Cho AI đọc kịch bản & lập kế hoạch góc máy trước khi dựng (tốn thêm 1–vài lượt gọi AI). Mặc định bật. */
   directorAi?: boolean;
+  /** Địa điểm không có bối cảnh vẽ sẵn phù hợp → AI vẽ riêng (chỉ các địa điểm đó). Mặc định bật. */
+  drawWeakLocations?: boolean;
   /** Sau bản nháp, cho biên tập viên AI đọc lại & chuốt lời kể (thêm 1 lượt gọi AI). Mặc định bật. */
   editorPass?: boolean;
   /** Sau khi viết kịch bản xong, để AI tự thiết kế nhân vật & vẽ bối cảnh vector riêng cho phim */
@@ -517,6 +520,8 @@ export function repairAndValidateProjectJson(
     if (project.scenes.length >= 4 && unjustifiedRepeatRatio(project) > 0.5) {
       project = diversifyProjectBackgrounds(project);
     }
+    // Sổ địa điểm: mỗi địa điểm một bối cảnh, sửa chỗ AI chọn lệch rõ với tên địa điểm
+    if (project.scenes.some((s) => s.location)) project = planLocations(project).project;
 
     return { ok: true, project };
   } catch (err: any) {

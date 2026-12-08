@@ -1,6 +1,6 @@
 import type { AtmosphereEffect, MovieProject, NicheId } from '../types.js';
 import { NICHE_PACKS } from '../niches/nichePacks.js';
-import { isSameLocation } from './location.js';
+import { isSameLocation, normalizeLocation } from './location.js';
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -31,7 +31,7 @@ export function hasWholePhrase(text: string, phrase: string): boolean {
 /**
  * Semantic phrase signals per background ID for scoring context relevance.
  */
-const BG_SEMANTIC_SIGNALS: Record<string, string[]> = {
+export const BG_SEMANTIC_SIGNALS: Record<string, string[]> = {
   trieu_dinh: [
     'triều đình',
     'hoàng đế',
@@ -510,6 +510,14 @@ export function diversifyProjectBackgrounds(project: MovieProject): MovieProject
 
     const prevBg = i > 0 ? next.scenes[i - 1].backgroundId : '';
     const softRecent = recentWindow.slice(-3);
+
+    // Địa điểm đã có trong sổ địa điểm: dùng đúng bối cảnh của địa điểm đó
+    const planned = sc.location ? next.locations?.find((l) => l.key === normalizeLocation(sc.location!)) : undefined;
+    if (planned) {
+      sc.backgroundId = planned.backgroundId;
+      recentWindow.push(sc.backgroundId);
+      continue;
+    }
 
     // Cùng địa điểm với cảnh trước (AI ghi "location" giống nhau): giữ nguyên bối cảnh cho liền mạch
     const prevScene = i > 0 ? next.scenes[i - 1] : undefined;

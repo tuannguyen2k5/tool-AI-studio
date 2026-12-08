@@ -378,6 +378,18 @@ export interface Scene {
   props: PropClip[];
 }
 
+export type LocationMatchConfidence = 'high' | 'medium' | 'low';
+export interface LocationEntry {
+  /** Tên địa điểm đã chuẩn hóa (khóa so khớp với scene.location) */
+  key: string;
+  name: string;
+  backgroundId: string;
+  confidence: LocationMatchConfidence;
+  /** match = máy khớp theo tên; ai = giữ lựa chọn của AI viết kịch bản; custom = AI vẽ riêng; user = người dùng chọn (không bị ghi đè) */
+  source: 'match' | 'ai' | 'custom' | 'user';
+  timeOfDay?: 'day' | 'sunset' | 'night';
+}
+
 export interface Chapter {
   id: string;
   title: string;
@@ -498,6 +510,8 @@ export interface MovieProject {
   factCheck?: FactCheckReport;
   /** Bối cảnh vector do AI tự phân tích kịch bản và vẽ riêng cho phim */
   customBackgrounds?: Record<string, CustomBackgroundSpec>;
+  /** Sổ địa điểm: mỗi địa điểm trong truyện dùng một bối cảnh (gán tự động hoặc người dùng chọn) */
+  locations?: LocationEntry[];
   updatedAt: string;
   notes: string;
   sources: SourceCitation[];
@@ -522,7 +536,9 @@ export interface QaIssue {
     | 'MISSING_SOURCES'
     | 'FACT_UNCHECKED'
     | 'FACT_DISPUTED'
-    | 'VOICE_STALE';
+    | 'VOICE_STALE'
+    | 'LOCATION_WEAK_MATCH'
+    | 'LOCATION_INCONSISTENT';
   message: string;
   suggestion: string;
   autoFixable: boolean;

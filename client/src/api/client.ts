@@ -94,6 +94,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ project, rawText }),
     }),
+  drawLocations: (project: MovieProject, keys: string[]) =>
+    reqJson<{ project: MovieProject; drawn: number }>('/api/ai/draw-locations', {
+      method: 'POST',
+      body: JSON.stringify({ project, keys }),
+    }),
   designVisuals: (payload: {
     project: MovieProject;
     scope?: 'both' | 'characters' | 'backgrounds';

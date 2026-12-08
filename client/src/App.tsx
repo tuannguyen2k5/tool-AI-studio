@@ -35,6 +35,9 @@ const HelpModal = lazy(() =>
 const DirectorModal = lazy(() =>
   import('./components/modals/DirectorModal').then((m) => ({ default: m.DirectorModal }))
 );
+const StoryboardModal = lazy(() =>
+  import('./components/modals/StoryboardModal').then((m) => ({ default: m.StoryboardModal }))
+);
 const ShortsModal = lazy(() =>
   import('./components/modals/ShortsModal').then((m) => ({ default: m.ShortsModal }))
 );
@@ -87,6 +90,7 @@ export const App: React.FC = () => {
     helpModalOpen,
     directorModalOpen,
     shortsModalOpen,
+    storyboardModalOpen,
     aiArtModalOpen,
   } = useStudioStore(
     useShallow((s) => ({
@@ -107,6 +111,7 @@ export const App: React.FC = () => {
       helpModalOpen: s.helpModalOpen,
       directorModalOpen: s.directorModalOpen,
       shortsModalOpen: s.shortsModalOpen,
+      storyboardModalOpen: s.storyboardModalOpen,
       aiArtModalOpen: s.aiArtModalOpen,
     }))
   );
@@ -206,6 +211,7 @@ export const App: React.FC = () => {
         {helpModalOpen ? <HelpModal /> : null}
         {directorModalOpen ? <DirectorModal /> : null}
         {shortsModalOpen ? <ShortsModal /> : null}
+        {storyboardModalOpen ? <StoryboardModal /> : null}
         {aiArtModalOpen ? <AiArtModal /> : null}
       </Suspense>
 
