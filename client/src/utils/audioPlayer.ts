@@ -10,6 +10,7 @@ class StudioAudioEngine {
   private ctx: AudioContext | null = null;
   private bgmSource: AudioBufferSourceNode | null = null;
   private bgmGain: GainNode | null = null;
+  private lastSpeechAt = -10;
   private bgmPresetLoaded: BgmPreset | null = null;
   private bgmBuffer: AudioBuffer | null = null;
   private customBgmEl: HTMLAudioElement | null = null;
@@ -172,14 +173,16 @@ class StudioAudioEngine {
       }
     }
 
-    // Smooth auto-ducking during preview
+    // Nén nhạc nền mượt khi xem thử: giữ nén qua khoảng nghỉ ngắn giữa câu/cảnh (giống bản xuất)
+    if (speakingNow) this.lastSpeechAt = globalTimeSec;
+    const ducked = speakingNow || Math.abs(globalTimeSec - this.lastSpeechAt) < 1.2;
     if (this.customBgmEl && project.customBgmUrl) {
-      const targetVol = (project.bgmVolume ?? 0.35) * (speakingNow ? 0.16 : 0.55);
+      const targetVol = (project.bgmVolume ?? 0.35) * (ducked ? 0.16 : 0.55);
       this.customBgmEl.volume = Math.min(1, Math.max(0, targetVol));
     }
     if (this.bgmGain && this.ctx) {
-      const target = (project.bgmVolume ?? 0.35) * (speakingNow ? 0.14 : 0.45);
-      this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+      const target = (project.bgmVolume ?? 0.35) * (ducked ? 0.14 : 0.45);
+      this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, ducked ? 0.07 : 0.4);
     }
   }
 

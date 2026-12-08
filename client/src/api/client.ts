@@ -84,6 +84,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ project, rawText }),
     }),
+  polishScript: (project: MovieProject, rawText?: string) =>
+    reqJson<{ project: MovieProject; changed: number; rejected: number; score?: number; notes: string[] }>('/api/ai/polish-script', {
+      method: 'POST',
+      body: JSON.stringify({ project, rawText }),
+    }),
   generateShotPlan: (project: MovieProject, rawText?: string) =>
     reqJson<{ plan: AiShotPlan; beats: number }>('/api/ai/shot-plan', {
       method: 'POST',

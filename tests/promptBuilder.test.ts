@@ -17,7 +17,9 @@ describe('AI Prompt Builder & JSON Repair/Validator', () => {
       targetMinutes: 4,
       dialogueDensity: 'medium',
     });
-    expect(medPrompt).toContain('32–50 từ');
+    expect(medPrompt).toContain('70–120 từ');
+    expect(medPrompt).toContain('TRƯỜNG ĐOẠN');
+    expect(medPrompt).toContain('"location"');
 
     const deepPrompt = buildSingleShotScriptPrompt({
       topic: 'Lịch sử tiền giấy',
@@ -28,7 +30,7 @@ describe('AI Prompt Builder & JSON Repair/Validator', () => {
       targetMinutes: 10,
       dialogueDensity: 'deep',
     });
-    expect(deepPrompt).toContain('55–85 từ');
+    expect(deepPrompt).toContain('120–170 từ');
 
     const expandPrompt = buildExpandScriptPrompt(DEMO_PROJECTS[0], 45);
     expect(expandPrompt).toContain('45 từ');

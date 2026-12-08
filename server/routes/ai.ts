@@ -8,6 +8,7 @@ import {
   generatePlatformCaptionsWithAi,
   generateShotPlanWithAi,
   factCheckWithAi,
+  polishScriptWithAi,
 } from '../services/aiService.js';
 import {
   applyVisualDesignToProject,
@@ -16,6 +17,7 @@ import {
 } from '../../shared/director/aiVisualDesigner.js';
 import { parseShotPlan } from '../../shared/director/aiShotPlan.js';
 import { parseFactCheck } from '../../shared/factcheck/factCheck.js';
+import { applyScriptEdits } from '../../shared/utils/scriptEditor.js';
 import { parsePlatformCaptions } from '../../shared/utils/platformCaptions.js';
 import { repairAndValidateProjectJson } from '../../shared/utils/promptBuilder.js';
 import { saveProject } from '../utils/storage.js';
@@ -139,6 +141,19 @@ aiRouter.post('/fact-check', async (req, res) => {
     const report =
       typeof rawText === 'string' && rawText.trim() ? parseFactCheck(rawText, project) : await factCheckWithAi(project);
     res.json({ report });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+aiRouter.post('/polish-script', async (req, res) => {
+  try {
+    const { project, rawText } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    // rawText: chế độ miễn phí — dán JSON biên tập từ ChatGPT/Gemini/Claude
+    const result =
+      typeof rawText === 'string' && rawText.trim() ? applyScriptEdits(project, rawText) : await polishScriptWithAi(project);
+    res.json(result);
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }

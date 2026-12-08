@@ -248,6 +248,48 @@ export interface SfxMixEvent {
 /**
  * Mixes BGM (with smooth auto-ducking whenever dialogue is active), Dialogue tracks, and SFX into a single mono Float32Array.
  */
+/** Khoảng nghỉ giữa 2 câu ngắn hơn mức này thì nhạc nền vẫn giữ nén (tránh nhạc "phồng" lên rồi tụt). */
+export const DUCK_BRIDGE_GAP_SEC = 1.4;
+const DUCK_LEVEL = 0.22;
+
+/**
+ * Hệ số âm lượng nhạc nền theo thời gian: nén xuống khi có lời (vào nhanh ~70ms, nhả chậm ~550ms),
+ * nối liền qua các khoảng nghỉ ngắn giữa câu / giữa cảnh.
+ */
+export function buildDuckingEnvelope(
+  totalSamples: number,
+  dialogues: { startSec: number; samples: { length: number } }[],
+  sampleRate = AUDIO_SAMPLE_RATE
+): Float32Array {
+  const spans = dialogues
+    .map((d) => [d.startSec, d.startSec + d.samples.length / sampleRate] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const sp of spans) {
+    const last = merged[merged.length - 1];
+    if (last && sp[0] - last[1] <= DUCK_BRIDGE_GAP_SEC) last[1] = Math.max(last[1], sp[1]);
+    else merged.push([sp[0], sp[1]]);
+  }
+  const active = new Uint8Array(totalSamples);
+  const lead = Math.round(0.12 * sampleRate);
+  const tail = Math.round(0.2 * sampleRate);
+  for (const [a, b] of merged) {
+    const s0 = Math.max(0, Math.floor(a * sampleRate) - lead);
+    const s1 = Math.min(totalSamples - 1, Math.floor(b * sampleRate) + tail);
+    for (let i = s0; i <= s1; i++) active[i] = 1;
+  }
+  const attack = 1 - Math.exp(-1 / (0.07 * sampleRate));
+  const release = 1 - Math.exp(-1 / (0.55 * sampleRate));
+  const out = new Float32Array(totalSamples);
+  let g = active[0] ? DUCK_LEVEL : 1;
+  for (let i = 0; i < totalSamples; i++) {
+    const target = active[i] ? DUCK_LEVEL : 1;
+    g += (target - g) * (target < g ? attack : release);
+    out[i] = g;
+  }
+  return out;
+}
+
 export function mixMasterAudio(
   totalDurationSec: number,
   bgmPreset: BgmPreset,
@@ -259,27 +301,11 @@ export function mixMasterAudio(
   const totalSamples = Math.max(1, Math.ceil(totalDurationSec * sampleRate));
   const mix = synthesizeBgmSamples(bgmPreset, totalDurationSec, sampleRate);
 
-  // Build speech activity mask for smooth auto-ducking
-  const speechActive = new Uint8Array(totalSamples);
-  const padSamples = Math.round(0.15 * sampleRate);
-  for (const dlg of dialogues) {
-    const startIdx = Math.max(0, Math.floor(dlg.startSec * sampleRate) - padSamples);
-    const endIdx = Math.min(
-      totalSamples - 1,
-      Math.floor(dlg.startSec * sampleRate) + dlg.samples.length + padSamples
-    );
-    for (let i = startIdx; i <= endIdx; i++) {
-      speechActive[i] = 1;
-    }
-  }
-
-  // Apply smoothed ducking gain to BGM
-  let currentDuck = 1.0;
+  // Nhạc nền nén dịu dưới giọng nói (giữ nén qua các khoảng nghỉ ngắn — không "phồng" giữa câu)
+  const duck = buildDuckingEnvelope(totalSamples, dialogues, sampleRate);
   const vol = Math.max(0, Math.min(1, bgmVolume));
   for (let i = 0; i < totalSamples; i++) {
-    const targetDuck = speechActive[i] ? 0.22 : 1.0;
-    currentDuck += (targetDuck - currentDuck) * 0.0025;
-    mix[i] = mix[i] * vol * currentDuck;
+    mix[i] = mix[i] * vol * duck[i];
   }
 
   // Add dialogues
@@ -402,28 +428,13 @@ export function mixMasterAudioStereo(
   const left = new Float32Array(totalSamples);
   const right = new Float32Array(totalSamples);
 
-  // Mặt nạ giọng nói để auto-ducking mượt
-  const speechActive = new Uint8Array(totalSamples);
-  const padSamples = Math.round(0.15 * sampleRate);
-  for (const dlg of dialogues) {
-    const startIdx = Math.max(0, Math.floor(dlg.startSec * sampleRate) - padSamples);
-    const endIdx = Math.min(
-      totalSamples - 1,
-      Math.floor(dlg.startSec * sampleRate) + dlg.samples.length + padSamples
-    );
-    for (let i = startIdx; i <= endIdx; i++) {
-      speechActive[i] = 1;
-    }
-  }
+  const duck = buildDuckingEnvelope(totalSamples, dialogues, sampleRate);
 
   // Độ lệch Haas rất dịu (~8ms) tạo cảm giác âm trường Stereo cho nhạc nền mà không gây chói
   const haasDelay = Math.round(0.008 * sampleRate);
-  let currentDuck = 1.0;
   const vol = Math.max(0, Math.min(1, bgmVolume));
   for (let i = 0; i < totalSamples; i++) {
-    const targetDuck = speechActive[i] ? 0.22 : 1.0;
-    currentDuck += (targetDuck - currentDuck) * 0.0025;
-    const gain = vol * currentDuck;
+    const gain = vol * duck[i];
     const delayedIdx = i >= haasDelay ? i - haasDelay : 0;
     left[i] = bgmMono[i] * gain;
     right[i] = (bgmMono[i] * 0.65 + bgmMono[delayedIdx] * 0.35) * gain;

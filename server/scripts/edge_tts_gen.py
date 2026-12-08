@@ -90,16 +90,18 @@ async def run_one(payload: dict) -> None:
             seen.add(item)
             unique_attempts.append(item)
 
+    # Đoạn kể dài (trường đoạn 100+ từ) cần nhiều thời gian hơn: ~0.6 giây chờ mỗi từ, tối thiểu 20 giây
+    timeout_sec = max(20.0, len(text.split()) * 0.6)
     last_err = None
     for v, r, p in unique_attempts:
         try:
-            await asyncio.wait_for(synth_once(text, v, r, p, mp3_path, meta_path), timeout=18.0)
+            await asyncio.wait_for(synth_once(text, v, r, p, mp3_path, meta_path), timeout=timeout_sec)
             return
         except Exception as exc:
             last_err = exc
             await asyncio.sleep(0.35)
 
-    raise RuntimeError(f"Edge TTS failed after fallbacks: {last_err}")
+    raise RuntimeError(f"Edge TTS failed after fallbacks: {type(last_err).__name__} {last_err}")
 
 
 async def main() -> None:

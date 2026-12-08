@@ -26,6 +26,7 @@ import { useStudioStore } from '../../store/useStudioStore';
 import { api } from '../../api/client';
 import { PlatformCaptionsPanel } from './PlatformCaptionsPanel';
 import { FactCheckPanel } from './FactCheckPanel';
+import { ScriptEditorPanel } from './ScriptEditorPanel';
 import { ChannelVarietyPanel } from './ChannelVarietyPanel';
 
 const PLATFORM_TABS: {
@@ -553,6 +554,7 @@ export const ScriptAndEvalView: React.FC = () => {
             return renderScoreCard(pt.title, pt.icon, getPlatformEvaluation(evaluation, pt.id), pt.accent);
           })()}
 
+          <ScriptEditorPanel />
           <FactCheckPanel />
           <ChannelVarietyPanel />
 

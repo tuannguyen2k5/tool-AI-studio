@@ -369,6 +369,8 @@ export interface Scene {
   transition?: TransitionType;
   transitionDuration?: number;
   notes?: string;
+  /** Địa điểm của trường đoạn (vd "Điện Thái Hòa, Phú Xuân") — cùng địa điểm thì giữ bối cảnh & cắt thẳng */
+  location?: string;
   actors: SceneActor[];
   texts: TextClip[];
   dialogues: DialogueClip[];

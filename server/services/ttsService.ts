@@ -8,6 +8,7 @@ import os from 'node:os';
 import { getSettings, TTS_CACHE_DIR } from '../utils/storage.js';
 import { alignWordsToSegments, detectSpeechSegments, normalizeVoiceFile } from './voiceAlign.js';
 import { directProject } from '../../shared/director/autoDirector.js';
+import { paceProject } from '../../shared/utils/pacing.js';
 import { VOICE_CATALOG } from '../../shared/audio/voices.js';
 
 export const VOICE_OPTIONS = VOICE_CATALOG;
@@ -431,6 +432,15 @@ export async function synthesizeProjectTts(
           // fall through as failure
         }
       }
+      // Lỗi trong lô song song (thường do mạng chập chờn / máy chủ Edge từ chối khi gửi dồn):
+      // thử lại riêng từng câu một, tuần tự, trước khi tính là lỗi
+      try {
+        results[m.idx] = await synthesizeTts({ text: m.text, voiceId: m.voiceId, rate: m.rate, pitch: m.pitch });
+        succeededCount++;
+        continue;
+      } catch (err: any) {
+        lastErrorMsg = err?.message || st?.error || lastErrorMsg;
+      }
       failedCount++;
       if (st?.error) lastErrorMsg = st.error;
     }
@@ -498,7 +508,8 @@ export async function synthesizeProjectTts(
     );
   }
 
-  if (autoFitDuration && trimSilence) trimSilentTails(cloned);
+  // Xếp nhịp: dồn câu sát nhau theo nhịp kể, bỏ khoảng chết giữa câu & giữa cảnh
+  if (autoFitDuration && trimSilence) paceProject(cloned);
 
   onProgress?.(jobs.length, jobs.length, 'Hoàn tất');
   // Có giọng thật → thời điểm từng chữ đã chính xác: dựng lại góc máy/chữ/đạo cụ khớp nhịp đọc
@@ -557,29 +568,6 @@ export async function decodeMp3ToMonoFloat32(
     });
     proc.on('error', reject);
   });
-}
-
-/**
- * Cắt khoảng lặng cuối cảnh: kịch bản AI thường ước lượng thời lượng dài hơn giọng đọc thật,
- * để lại 2–4 giây im lặng mỗi cảnh (giết tỷ lệ xem hết ở video ngắn). Chỉ cắt khi mọi câu thoại
- * của cảnh đã có giọng, và không cắt vào chữ/động tác/đạo cụ người dùng tự đặt (id không phải dir_).
- */
-export function trimSilentTails(project: MovieProject, pad = 0.6): void {
-  for (const sc of project.scenes) {
-    const spoken = sc.dialogues.filter((d) => d.text.trim());
-    if (spoken.length === 0 || spoken.some((d) => !d.audioDuration)) continue;
-    const voiceEnd = Math.max(...spoken.map((d) => d.startTime + (d.audioDuration || d.duration)));
-    const manual = [...sc.texts, ...sc.actions, ...sc.props].filter((x) => !x.id.startsWith('dir_'));
-    const manualEnd = manual.length ? Math.max(...manual.map((x) => x.startTime + x.duration)) : 0;
-    const target = Number(Math.max(2.5, voiceEnd + pad, manualEnd).toFixed(2));
-    if (sc.duration - target < 0.4) continue;
-    sc.duration = target;
-    // Mục do Đạo diễn tạo sẽ được dựng lại; vẫn kẹp lại để không vượt cảnh nếu Đạo diễn đang tắt
-    for (const x of [...sc.texts, ...sc.actions, ...sc.props]) {
-      if (x.startTime >= target) x.startTime = Math.max(0, target - 0.5);
-      x.duration = Math.min(x.duration, Number((target - x.startTime).toFixed(2)));
-    }
-  }
 }
 
 const escapeXml = (t: string) =>

@@ -1,5 +1,6 @@
 import type { AtmosphereEffect, MovieProject, NicheId } from '../types.js';
 import { NICHE_PACKS } from '../niches/nichePacks.js';
+import { isSameLocation } from './location.js';
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -509,6 +510,16 @@ export function diversifyProjectBackgrounds(project: MovieProject): MovieProject
 
     const prevBg = i > 0 ? next.scenes[i - 1].backgroundId : '';
     const softRecent = recentWindow.slice(-3);
+
+    // Cùng địa điểm với cảnh trước (AI ghi "location" giống nhau): giữ nguyên bối cảnh cho liền mạch
+    const prevScene = i > 0 ? next.scenes[i - 1] : undefined;
+    if (prevScene && sc.location && prevScene.location && isSameLocation(sc, prevScene)) {
+      sc.backgroundId = prevScene.backgroundId;
+      sc.timeOfDay = prevScene.timeOfDay;
+      sc.atmosphere = prevScene.atmosphere;
+      recentWindow.push(sc.backgroundId);
+      continue;
+    }
 
     let chosen = pickNextDiverseBackground(
       next.niche,

@@ -12,9 +12,11 @@ import {
   buildSingleShotScriptPrompt,
   extractJsonBlock,
   repairAndValidateProjectJson,
+  sequencesPerChapter,
   type ScriptPromptOptions,
 } from '../../shared/utils/promptBuilder.js';
 import { DRAFTS_DIR, getSettings, writeJsonAtomic } from '../utils/storage.js';
+import { applyScriptEdits, buildScriptEditorPrompt, type ScriptEditResult } from '../../shared/utils/scriptEditor.js';
 import { directProject } from '../../shared/director/autoDirector.js';
 import { buildShotPlanPrompt, chunkScenesForPlan, parseShotPlan } from '../../shared/director/aiShotPlan.js';
 import {
@@ -237,8 +239,9 @@ export async function generateFullMovieWithAi(
     if (res.sources.length > 0) {
       parsed.project.sources = [...parsed.project.sources, ...res.sources];
     }
+    const polished = await maybePolish(parsed.project, opts, onProgress);
     onProgress?.('Đạo diễn tự động đang chia góc máy, dàn dựng diễn xuất & đạo cụ...', 90);
-    let directed = await applyDirector(parsed.project, opts, onProgress);
+    let directed = await applyDirector(polished, opts, onProgress);
     if (opts.autoDesignVisuals) {
       try {
         onProgress?.('Họa sĩ AI đang thiết kế nhân vật & vẽ bối cảnh riêng cho kịch bản...', 96);
@@ -295,7 +298,7 @@ export async function generateFullMovieWithAi(
       chapterId: ch.id,
       chapterTitle: ch.title,
       chapterSummary: ch.summary || ch.title,
-      targetScenes: Math.max(8, Math.min(25, ch.targetScenes || 12)),
+      targetScenes: sequencesPerChapter(opts, chapters.length),
       characterIds: charIds,
       dialogueDensity: opts.dialogueDensity,
       previousSummary: prevSummary,
@@ -354,8 +357,9 @@ export async function generateFullMovieWithAi(
   });
   if (!validated.ok) throw new Error(validated.error);
 
+  const polished = await maybePolish(validated.project, opts, onProgress);
   onProgress?.('Đạo diễn tự động đang dàn dựng toàn bộ các chương...', 97);
-  let directed = await applyDirector(validated.project, opts, onProgress);
+  let directed = await applyDirector(polished, opts, onProgress);
   if (opts.autoDesignVisuals) {
     try {
       onProgress?.('Họa sĩ AI đang thiết kế nhân vật & vẽ bối cảnh riêng...', 99);
@@ -372,6 +376,46 @@ export async function generateFullMovieWithAi(
 export async function generatePlatformCaptionsWithAi(project: MovieProject): Promise<PlatformCaptions> {
   const res = await callLlm(buildPlatformCaptionsPrompt(project));
   return parsePlatformCaptions(res.text);
+}
+
+/**
+ * Biên tập viên AI: đọc lại cả kịch bản, viết lại câu chữ cho liền mạch (giữ nguyên dữ kiện).
+ * Video dài được chia nhóm trường đoạn; mỗi nhóm được biên tập trên kết quả của nhóm trước.
+ */
+export async function polishScriptWithAi(project: MovieProject): Promise<ScriptEditResult> {
+  const chunks = chunkScenesForPlan(project, 90);
+  let current = project;
+  let changed = 0;
+  let rejected = 0;
+  const notes: string[] = [];
+  const scores: number[] = [];
+  for (const ids of chunks) {
+    const res = await callLlm(buildScriptEditorPrompt(current, ids));
+    const r = applyScriptEdits(current, res.text);
+    current = r.project;
+    changed += r.changed;
+    rejected += r.rejected;
+    notes.push(...r.notes);
+    if (typeof r.score === 'number') scores.push(r.score);
+  }
+  const score = scores.length ? Number((scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)) : undefined;
+  return { project: current, changed, rejected, score, notes: notes.slice(0, 8) };
+}
+
+/** Bước biên tập khi tạo phim: lỗi thì giữ bản nháp, không chặn quy trình. */
+async function maybePolish(
+  project: MovieProject,
+  opts: ScriptPromptOptions,
+  onProgress?: (step: string, percent: number) => void
+): Promise<MovieProject> {
+  if (opts.editorPass === false) return project;
+  try {
+    onProgress?.('Biên tập viên AI đang đọc lại & chuốt lời kể cho liền mạch...', 86);
+    return (await polishScriptWithAi(project)).project;
+  } catch (err: any) {
+    console.warn('Biên tập kịch bản lỗi, giữ bản nháp:', err?.message);
+    return project;
+  }
 }
 
 /** Kiểm chứng sự kiện; video dài được chia nhóm cảnh để mỗi lần gọi không quá dài. */

@@ -126,6 +126,43 @@ function resolveContrastText(hex: string): string {
   return lum > 0.62 ? '#0f172a' : '#ffffff';
 }
 
+/**
+ * Chọn trang phụ đề (tối đa `perPage` dòng) chứa từ đang đọc. Câu ngắn (≤ perPage+1 dòng) hiện trọn như cũ.
+ * Dòng được tách theo từ nên đếm từ để biết dòng nào chứa từ thứ i.
+ */
+export function pickCaptionPage(
+  allLines: string[],
+  fullText: string,
+  spokenText: string,
+  relSec: number,
+  timings: WordTiming[],
+  perPage = 2
+): string[] {
+  if (allLines.length <= perPage + 1) return allLines;
+  const countWords = (t: string) => t.split(/\s+/).filter(Boolean).length;
+  // Phần "Tên: " đứng trước lời thoại không có trong thời điểm đọc
+  const prefixWords = countWords(fullText) - countWords(spokenText);
+  let wordIdx = 0;
+  if (timings.length > 0) {
+    let i = timings.findIndex((t) => relSec < t.endSec);
+    if (i < 0) i = timings.length - 1;
+    // Số từ trong timings có thể lệch chút so với cách tách chữ: quy đổi theo tỷ lệ
+    const spokenCount = Math.max(1, countWords(spokenText));
+    wordIdx = prefixWords + Math.round((i / Math.max(1, timings.length)) * spokenCount);
+  }
+  let acc = 0;
+  let lineIdx = allLines.length - 1;
+  for (let l = 0; l < allLines.length; l++) {
+    acc += countWords(allLines[l]);
+    if (wordIdx < acc) {
+      lineIdx = l;
+      break;
+    }
+  }
+  const page = Math.floor(lineIdx / perPage);
+  return allLines.slice(page * perPage, page * perPage + perPage);
+}
+
 function drawStaticLines(
   ctx: CanvasCtx2D,
   dlg: DialogueClip,
@@ -136,7 +173,9 @@ function drawStaticLines(
   style: 'classic' | 'cinema_bar' | 'comic_bubble' | 'neon_glow',
   sizeFactor: number,
   pos: CaptionPosition | undefined,
-  accent: string
+  accent: string,
+  relSec = 0,
+  timings: WordTiming[] = []
 ) {
   const vertical = aspectRatio === '9:16';
   const fullText =
@@ -150,7 +189,9 @@ function drawStaticLines(
   ctx.save();
   ctx.font = getFontString(fontSize, '800', artStyle);
   const maxWidth = w * (vertical ? 0.84 : 0.78);
-  const lines = wrapVietnameseText(ctx, fullText, maxWidth).slice(0, 3);
+  // Đoạn kể dài: chia thành "trang" 2 dòng và lật trang theo từ đang được đọc (không nhồi cả đoạn rồi cắt cụt)
+  const allLines = wrapVietnameseText(ctx, fullText, maxWidth);
+  const lines = pickCaptionPage(allLines, fullText, dlg.text, relSec, timings, 2);
   if (lines.length === 0) {
     ctx.restore();
     return;
@@ -400,7 +441,9 @@ export function drawProjectSubtitle(
       style,
       sizeFactor,
       pos,
-      accent
+      accent,
+      relSec,
+      getWordTimings(dlg)
     );
     return;
   }

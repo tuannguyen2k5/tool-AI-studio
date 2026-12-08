@@ -146,24 +146,44 @@ describe('phân cảnh AI', () => {
   });
 });
 
-describe('cắt khoảng lặng sau giọng đọc', () => {
-  it('rút cảnh về cuối giọng nhưng giữ mục người dùng tự đặt', async () => {
-    const { trimSilentTails } = await import('../server/services/ttsService');
+describe('xếp nhịp giọng kể', () => {
+  it('dồn câu sát nhau, tính cả khoảng lặng trong file giọng, giữ mục người dùng tự đặt', async () => {
+    const { paceScene, PACING } = await import('../shared/utils/pacing');
     const p = JSON.parse(JSON.stringify(demo));
-    const sc = p.scenes.find((s: any) => s.dialogues.length === 1)!;
-    sc.duration = 12;
-    sc.dialogues[0].startTime = 0.2;
-    sc.dialogues[0].audioDuration = 5;
+    const sc = p.scenes[0];
+    sc.transition = 'fade';
+    const base = { characterId: 'narrator', speakerName: 'Người kể' };
+    sc.dialogues = [
+      { ...base, id: 'd1', text: 'Câu một.', startTime: 0.2, duration: 3, audioDuration: 3,
+        wordTimings: [{ word: 'Câu', startSec: 0.1, endSec: 0.5 }, { word: 'một.', startSec: 0.5, endSec: 2.8 }] },
+      { ...base, id: 'd2', text: 'Câu hai.', startTime: 6, duration: 2, audioDuration: 2,
+        wordTimings: [{ word: 'Câu', startSec: 0.1, endSec: 0.5 }, { word: 'hai.', startSec: 0.5, endSec: 1.9 }] },
+    ];
     sc.texts = [{ ...(sc.texts[0] ?? {}), id: 'dir_t', startTime: 9, duration: 2, text: 'X' }];
     sc.actions = [];
     sc.props = [];
-    trimSilentTails(p);
-    expect(sc.duration).toBeCloseTo(5.8, 1);
-    expect(sc.texts[0].startTime + sc.texts[0].duration).toBeLessThanOrEqual(sc.duration + 1e-6);
+    sc.duration = 14;
+    expect(paceScene(sc)).toBe(true);
+    // từ đầu tiên nghe thấy đúng lúc sceneLead
+    expect(sc.dialogues[0].startTime + 0.1).toBeCloseTo(PACING.sceneLead, 2);
+    // khoảng nghỉ nghe được giữa 2 câu = sameSpeakerGap
+    const end1 = sc.dialogues[0].startTime + 2.8;
+    expect(sc.dialogues[1].startTime + 0.1 - end1).toBeCloseTo(PACING.sameSpeakerGap, 2);
+    const end2 = sc.dialogues[1].startTime + 1.9;
+    expect(sc.duration).toBeCloseTo(end2 + PACING.sceneTail, 1);
+    expect(sc.texts[0].startTime).toBe(9); // mục của Đạo diễn giữ nguyên, Đạo diễn tự dựng lại
 
-    sc.duration = 12;
-    sc.actions = [{ id: 'a_user', actorId: 'x', animation: 'wave', emotion: 'happy', startTime: 7, duration: 2 }];
-    trimSilentTails(p);
-    expect(sc.duration).toBe(9);
+    sc.actions = [{ id: 'a_user', actorId: 'x', animation: 'wave', emotion: 'happy', startTime: 9, duration: 2 }];
+    paceScene(sc);
+    expect(sc.duration).toBe(11);
+  });
+
+  it('bỏ qua cảnh còn câu chưa có giọng', async () => {
+    const { paceScene } = await import('../shared/utils/pacing');
+    const p = JSON.parse(JSON.stringify(demo));
+    const sc = p.scenes[0];
+    const before = sc.duration;
+    expect(paceScene(sc)).toBe(false);
+    expect(sc.duration).toBe(before);
   });
 });

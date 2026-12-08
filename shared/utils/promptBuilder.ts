@@ -6,6 +6,7 @@ import { normalizeBgmPreset, VALID_BGM_PRESETS } from '../audio/proceduralAudio.
 import { PROP_CATALOG } from '../engine/props.js';
 import { NICHE_PACKS } from '../niches/nichePacks.js';
 import { diversifyProjectBackgrounds } from './backgroundDiversifier.js';
+import { unjustifiedRepeatRatio } from './location.js';
 
 export type DialogueDensity = 'short' | 'medium' | 'deep';
 
@@ -22,36 +23,63 @@ export interface ScriptPromptOptions {
   director?: DirectorIntensity | 'off';
   /** Cho AI đọc kịch bản & lập kế hoạch góc máy trước khi dựng (tốn thêm 1–vài lượt gọi AI). Mặc định bật. */
   directorAi?: boolean;
+  /** Sau bản nháp, cho biên tập viên AI đọc lại & chuốt lời kể (thêm 1 lượt gọi AI). Mặc định bật. */
+  editorPass?: boolean;
   /** Sau khi viết kịch bản xong, để AI tự thiết kế nhân vật & vẽ bối cảnh vector riêng cho phim */
   autoDesignVisuals?: boolean;
 }
 
+/**
+ * Mỗi "scene" là một TRƯỜNG ĐOẠN: cùng địa điểm & thời điểm, lời kể là một đoạn văn liền mạch
+ * (Đạo diễn tự chia thành nhiều góc máy theo từng câu). Ít mảnh hơn = ít đổi cảnh vô lý, kể chuyện liền hơn.
+ */
 const DENSITY_SPEC: Record<
   DialogueDensity,
   { wordsRange: string; sentences: string; avgSceneSec: number; exampleVi: string }
 > = {
   short: {
-    wordsRange: '18–28 từ',
-    sentences: '1–2 câu súc tích, nhịp nhanh',
-    avgSceneSec: 6.5,
+    wordsRange: '35–60 từ',
+    sentences: '3–4 câu dồn dập, có 1 câu cực ngắn để nhấn',
+    avgSceneSec: 16,
     exampleVi:
-      'Ít ai ngờ từ năm 1396, nước ta đã phát hành tiền giấy trước cả châu Âu hàng trăm năm — và ai làm giả sẽ lập tức bị xử tử!',
+      'Năm 1396, cả kinh thành xôn xao. Hồ Quý Ly ra lệnh: mọi đồng tiền đồng phải nộp vào kho, đổi lấy những tờ giấy in hoa văn. Ai làm giả? Chém. Ai giấu tiền đồng? Cũng chém. Lần đầu tiên, người Việt cầm tiền giấy trên tay.',
   },
   medium: {
-    wordsRange: '32–50 từ',
-    sentences: '2–3 câu đầy đủ ý, có bối cảnh và chi tiết minh họa sinh động',
-    avgSceneSec: 12,
+    wordsRange: '70–120 từ',
+    sentences: '5–8 câu thành một đoạn kể liền mạch, câu dài câu ngắn xen kẽ',
+    avgSceneSec: 32,
     exampleVi:
-      'Bước sang thế kỷ 14, kho bạc triều Trần cạn kiệt tiền đồng nên Hồ Quý Ly quyết định phát hành tiền giấy Thông bảo hội sao. Đây là bước đi táo bạo bậc nhất lịch sử tài chính nước ta. Tuy nhiên, người dân vốn quen dùng đồng xu nặng tay nên ban đầu không ít người e dè.',
+      'Mùa xuân năm 1396, kho bạc nhà Trần gần như cạn sạch. Đồng để đúc tiền thì thiếu, trong khi phương Bắc đang lăm le. Giữa lúc ấy, Hồ Quý Ly đưa ra một quyết định khiến cả triều đình sững sờ: thu hết tiền đồng trong dân, đổi sang tiền giấy Thông bảo hội sao. Bảy mệnh giá, mỗi tờ in một hình riêng — rong, sóng, mây, rùa, lân, phượng, rồng. Người dân ngơ ngác. Cả đời họ quen với những đồng xu nặng trĩu trong túi, giờ lại phải tin vào một mảnh giấy mỏng. Và triều đình biết rõ điều đó.',
   },
   deep: {
-    wordsRange: '55–85 từ',
-    sentences: '3–4 câu phân tích sâu sắc, dẫn chứng cụ thể, kể chuyện lôi cuốn',
-    avgSceneSec: 20,
+    wordsRange: '120–170 từ',
+    sentences: '8–11 câu: kể diễn biến, chi tiết giác quan, phân tích ngắn, kết bằng câu móc sang đoạn sau',
+    avgSceneSec: 50,
     exampleVi:
-      'Năm 1396, giữa lúc quốc khố thiếu hụt đồng để đúc tiền và chuẩn bị đối phó ngoại xâm, Hồ Quý Ly đã ban hành sắc lệnh cải cách tiền tệ chưa từng có. Toàn bộ tiền đồng trong dân phải nộp vào kho để đổi lấy tiền giấy Thông bảo hội sao với bảy mệnh giá in hoa văn riêng biệt. Nếu nhìn từ kinh tế học hiện đại, đây chính là mô hình tiền pháp định đầu tiên ở Đông Nam Á.',
+      'Mùa xuân năm 1396, kho bạc nhà Trần gần như cạn sạch. Đồng để đúc tiền thì thiếu, binh lính cần lương, còn phương Bắc thì đang lăm le. Giữa lúc ấy, Hồ Quý Ly — người nắm thực quyền trong triều — đưa ra một quyết định khiến các đại thần sững sờ: thu hết tiền đồng trong dân, đổi sang tiền giấy Thông bảo hội sao. Bảy mệnh giá, mỗi tờ in một hình riêng: rong, sóng, mây, rùa, lân, phượng, rồng. Luật đi kèm vô cùng nghiêm khắc. Ai làm giả, xử tử, tịch thu tài sản. Ai cố giữ tiền đồng, cũng bị trị tội. Nhìn từ hôm nay, đây là một trong những cuộc cải cách tiền tệ táo bạo nhất châu Á thời bấy giờ. Nhưng với người nông dân ngoài chợ, cầm một tờ giấy mỏng thay cho nắm tiền đồng nặng tay là chuyện chẳng dễ tin chút nào.',
   },
 };
+
+/** Số trường đoạn mỗi chương cho video dài (chia đều thời lượng mục tiêu). */
+export function sequencesPerChapter(opts: Pick<ScriptPromptOptions, 'targetMinutes' | 'aspectRatio' | 'dialogueDensity'>, chapters: number): number {
+  const density: DialogueDensity = opts.dialogueDensity ?? (opts.aspectRatio === '9:16' ? 'short' : 'medium');
+  const total = (opts.targetMinutes * 60) / DENSITY_SPEC[density].avgSceneSec;
+  return Math.max(2, Math.min(10, Math.round(total / Math.max(1, chapters))));
+}
+
+/** Quy tắc kể chuyện chung cho mọi lời gọi viết kịch bản */
+function storytellingRules(spec: (typeof DENSITY_SPEC)[DialogueDensity], vertical: boolean): string {
+  return `QUY TẮC KỂ CHUYỆN (QUAN TRỌNG NHẤT):
+- Mỗi phần tử trong "scenes" là một TRƯỜNG ĐOẠN: diễn ra ở MỘT địa điểm, MỘT thời điểm, dài khoảng ${spec.avgSceneSec} giây. Ghi địa điểm cụ thể vào trường "location" (vd "Điện Thái Hòa, Phú Xuân", "Đèo Tam Điệp", "Chợ quê ven sông").
+- Lời kể của trường đoạn là MỘT ĐOẠN VĂN LIỀN MẠCH ${spec.wordsRange} (${spec.sentences}) đặt trong MỘT dialogue của người kể. Hệ thống tự chia đoạn văn thành nhiều góc máy theo từng câu — KHÔNG được tách mỗi câu thành một cảnh riêng.
+- Đoạn kể luôn do NGƯỜI KỂ đọc: characterId "narrator" (speakerName "Người kể") hoặc nhân vật MC dẫn chuyện của kênh — KHÔNG gán đoạn kể cho nhân vật lịch sử (vua, tướng…).
+- Được chèn thêm tối đa 1 dialogue ngắn (≤ 25 từ) là LỜI NHÂN VẬT nói trực tiếp (characterId của nhân vật đó, ở ngôi thứ nhất) khi có câu nói nổi tiếng hoặc khoảnh khắc kịch tính.
+- Câu đầu của mỗi trường đoạn PHẢI nối với trường đoạn trước: nối thời gian ("Ba năm sau…", "Đêm ấy…"), nhân quả ("Chính vì thế…"), hoặc đối lập ("Nhưng…"). Người xem phải thấy một câu chuyện chảy liền, không phải các mẩu tin rời.
+- Nhịp câu: xen câu dài kể chi tiết với câu rất ngắn 2–6 từ để nhấn ("Và rồi, ông thua."). Không mở đầu nhiều câu giống nhau, không lạm dụng "Bạn có biết".
+- Kể bằng chi tiết cụ thể: tên người, địa danh, năm, con số, âm thanh, màu sắc, thời tiết, cảm xúc nhân vật. Tránh câu chung chung sáo rỗng.
+- Cung truyện cả phim: ${vertical ? 'hook gắt 3 giây → tình huống → leo thang → cú twist/hé lộ → kết + kêu gọi' : 'hook gây tò mò → bối cảnh → mâu thuẫn → leo thang → cao trào → hệ quả → ý nghĩa hôm nay → kêu gọi'}. Mỗi trường đoạn kết bằng một ý móc sang trường đoạn sau.
+- BỐI CẢNH: chọn backgroundId khớp đúng địa điểm & thời đại của trường đoạn. Hai trường đoạn liền nhau cùng địa điểm thì GIỮ NGUYÊN backgroundId và "location" (đổi timeOfDay/atmosphere nếu thời gian đổi). Chỉ đổi bối cảnh khi câu chuyện thật sự chuyển địa điểm.`;
+}
 
 const VALID_BG_IDS = BACKGROUND_CATALOG.map((b) => b.id);
 const VALID_ATMOSPHERE_IDS = ATMOSPHERE_CATALOG.map((a) => a.id);
@@ -73,8 +101,8 @@ export function buildSingleShotScriptPrompt(opts: ScriptPromptOptions): string {
     opts.dialogueDensity ?? (opts.aspectRatio === '9:16' ? 'short' : 'medium');
   const spec = DENSITY_SPEC[density];
   const sceneCount = Math.max(
-    4,
-    Math.min(26, Math.round((opts.targetMinutes * 60) / spec.avgSceneSec))
+    3,
+    Math.min(24, Math.round((opts.targetMinutes * 60) / spec.avgSceneSec))
   );
 
   return `Bạn là đạo diễn & biên kịch chuyên xây kênh YouTube/TikTok triệu view cho chủ đề "${niche.name}".
@@ -84,11 +112,12 @@ Hãy viết kịch bản phim hoạt hình 2D hoàn chỉnh dưới dạng JSON 
 THÔNG SỐ YÊU CẦU:
 - Ngôn ngữ: ${opts.language === 'vi' ? 'Tiếng Việt tự nhiên, giàu thông tin, cuốn hút' : 'English, rich storytelling'}
 - Khổ hình: ${opts.aspectRatio} (${opts.aspectRatio === '9:16' ? 'TikTok/Shorts/Facebook Reels: mở đầu Hook cực gắt trong 3 giây đầu, hiểu được cả khi tắt tiếng' : 'YouTube ngang: kể chuyện mạch lạc, có chiều sâu'})
-- ĐỘ DÀI LỜI THOẠI MỖI CẢNH (RẤT QUAN TRỌNG): Mỗi cảnh BẮT BUỘC phải viết ${spec.wordsRange} (${spec.sentences}). TUYỆT ĐỐI KHÔNG viết câu cụt ngủn 5–10 từ! Hãy viết trọn vẹn ý, có dẫn chứng, ví dụ hoặc cảm xúc nhân vật.
-- ĐA DẠNG BỐI CẢNH MỖI CẢNH (RẤT QUAN TRỌNG): KHÔNG lặp lại cùng một "backgroundId" ở 2 cảnh liên tiếp! Mỗi timeframe phải chuyển sang bối cảnh phù hợp với nội dung câu đó, kết hợp đổi "timeOfDay" (day/sunset/night) và "atmosphere" (${VALID_ATMOSPHERE_IDS.join('/')}) để phim sinh động như hoạt hình chuyên nghiệp.
-- Số cảnh mục tiêu: khoảng ${sceneCount} cảnh (~${opts.targetMinutes} phút).
+- Số trường đoạn mục tiêu: khoảng ${sceneCount} (~${opts.targetMinutes} phút).
+
+${storytellingRules(spec, opts.aspectRatio === '9:16')}
+
 - Tra cứu thông tin chính xác và ghi nguồn vào mảng "sources".
-- Mỗi cảnh thêm trường "notes": 1 câu mô tả HÌNH ẢNH muốn thấy (vật thể, con số, hành động nhân vật) để Đạo diễn tự động dàn dựng. Lời thoại nên có con số cụ thể, câu hỏi gợi tò mò, và các ý liệt kê "Thứ nhất/Thứ hai" — hệ thống sẽ tự biến chúng thành góc máy, chữ nhấn và đạo cụ.
+- Mỗi trường đoạn thêm trường "notes": 1–2 câu mô tả HÌNH ẢNH chính muốn thấy (vật thể, con số, hành động nhân vật) để Đạo diễn tự động dàn dựng.
 ${opts.notes ? `- Ghi chú thêm: ${opts.notes}` : ''}
 
 DANH SÁCH ID HỢP LỆ (CHỈ DÙNG CÁC ID SAU):
@@ -120,7 +149,8 @@ CẤU TRÚC JSON BẮT BUỘC:
     {
       "id": "sc1",
       "chapterId": "ch1",
-      "title": "Tên ngắn của cảnh",
+      "title": "Tên ngắn của trường đoạn",
+      "location": "Triều đình nhà Trần, kinh thành Thăng Long",
       "notes": "Cận cảnh cuộn giấy chiếu chỉ, nhân vật chỉ tay vào năm 1396",
       "duration": ${spec.avgSceneSec},
       "backgroundId": "${niche.recommendedBackgrounds[0]}",
@@ -163,7 +193,7 @@ Trả về JSON thuần theo mẫu:
     {"id": "mc_dan_chuyen", "name": "MC Dẫn chuyện", "role": "Người dẫn", "presetId": "${niche.recommendedCharacters[0]}"}
   ],
   "chapters": [
-    {"id": "ch1", "title": "Chương 1: Hook & Đặt vấn đề", "summary": "Tóm tắt nội dung chương 1 và các sự kiện chính", "targetScenes": 14}
+    {"id": "ch1", "title": "Chương 1: Hook & Đặt vấn đề", "summary": "Tóm tắt nội dung chương 1 và các sự kiện chính", "targetScenes": ${sequencesPerChapter(opts, chapterCount)}}
   ]
 }
 Yêu cầu đúng ${chapterCount} chương logic, hấp dẫn, có cao trào giữ chân mỗi 2–3 phút. Chỉ trả về JSON.`;
@@ -187,14 +217,16 @@ export function buildChapterScenesPrompt(params: {
     params.dialogueDensity ?? (params.aspectRatio === '9:16' ? 'short' : 'medium');
   const spec = DENSITY_SPEC[density];
 
-  return `Hãy viết chi tiết ${params.targetScenes} cảnh hoạt hình cho:
+  return `Hãy viết chi tiết ${params.targetScenes} trường đoạn hoạt hình cho:
 - Phim: "${params.topic}"
 - Chương hiện tại: "${params.chapterTitle}" (${params.chapterSummary})
 ${params.previousSummary ? `- Mạch trước đó: ${params.previousSummary}` : ''}
 - CHỈ DÙNG characterId trong danh sách: ${params.characterIds.join(', ')} (hoặc "narrator" cho lời thoại thuyết minh).
-- ĐỘ DÀI LỜI THOẠI MỖI CẢNH: Bắt buộc mỗi cảnh viết ${spec.wordsRange} (${spec.sentences}), đầy đủ chi tiết, KHÔNG viết cụt ngủn.
-- ĐA DẠNG BỐI CẢNH: KHÔNG lặp lại cùng một backgroundId ở 2 cảnh liên tiếp! Hãy luân phiên bối cảnh + timeOfDay (day/sunset/night) + atmosphere (${VALID_ATMOSPHERE_IDS.join('/')}) khớp đúng thời đại & diễn biến từng cảnh.
-- CHỈ chọn backgroundId cùng thời đại/ngách và sát nghĩa nhất với lời thoại cảnh đó.
+- timeOfDay: day/sunset/night; atmosphere: ${VALID_ATMOSPHERE_IDS.join('/')}
+- CHỈ chọn backgroundId cùng thời đại/ngách và sát nghĩa nhất với địa điểm của trường đoạn.
+
+${storytellingRules(spec, params.aspectRatio === '9:16')}
+
 - backgroundId ưu tiên cho ngách: ${formatBgLabels(nichePack.recommendedBackgrounds)}
 - Toàn bộ backgroundId hợp lệ: ${VALID_BG_IDS.join(', ')}
 - propId hợp lệ: ${VALID_PROP_IDS.join(', ')}
@@ -208,8 +240,9 @@ Trả về JSON thuần dạng:
     {
       "id": "${params.chapterId}_sc1",
       "chapterId": "${params.chapterId}",
-      "title": "Tên cảnh",
-      "notes": "1 câu mô tả hình ảnh muốn thấy (vật thể, con số, hành động)",
+      "title": "Tên trường đoạn",
+      "location": "Địa điểm cụ thể của trường đoạn",
+      "notes": "1–2 câu mô tả hình ảnh muốn thấy (vật thể, con số, hành động)",
       "duration": ${spec.avgSceneSec},
       "backgroundId": "${nichePack.recommendedBackgrounds[0]}",
       "timeOfDay": "day",
@@ -441,6 +474,7 @@ export function repairAndValidateProjectJson(
         camera: sc.camera ?? { startZoom: 1, endZoom: 1.03, panX: 0, panY: 0 },
         transition: sc.transition,
         ...(typeof sc.notes === 'string' && sc.notes.trim() ? { notes: sc.notes.trim() } : {}),
+        ...(typeof sc.location === 'string' && sc.location.trim() ? { location: sc.location.trim().slice(0, 80) } : {}),
         ...(Array.isArray(sc.shots) && sc.shots.length > 0 ? { shots: sc.shots } : {}),
         actors,
         texts,
@@ -479,16 +513,9 @@ export function repairAndValidateProjectJson(
     };
 
     // If AI output repeated the same background across >50% consecutive scenes, auto-diversify
-    if (project.scenes.length >= 4) {
-      let dupPairs = 0;
-      for (let i = 1; i < project.scenes.length; i++) {
-        if (project.scenes[i].backgroundId === project.scenes[i - 1].backgroundId) {
-          dupPairs++;
-        }
-      }
-      if (dupPairs / (project.scenes.length - 1) > 0.5) {
-        project = diversifyProjectBackgrounds(project);
-      }
+    // (cảnh liền nhau cùng "location" là liền mạch hợp lệ, không tính là lặp)
+    if (project.scenes.length >= 4 && unjustifiedRepeatRatio(project) > 0.5) {
+      project = diversifyProjectBackgrounds(project);
     }
 
     return { ok: true, project };

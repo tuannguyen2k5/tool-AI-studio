@@ -7,6 +7,7 @@
  * Mọi thứ do Đạo diễn tạo có id bắt đầu bằng "dir_" nên chạy lại chỉ thay phần của nó,
  * giữ nguyên đạo cụ / chữ / động tác người dùng tự thêm.
  */
+import { isSameLocation, unjustifiedRepeatRatio } from '../utils/location.js';
 import type {
   ActionClip,
   AspectRatio,
@@ -70,6 +71,7 @@ interface IntensityProfile {
   maxTextsPerScene: number;
   propEveryBeat: boolean;
   shake: number;
+  /** Kiểu chuyển khi ĐỔI ĐỊA ĐIỂM (cùng địa điểm luôn cắt thẳng, nhảy thời gian luôn tối dần) */
   transitionPool: TransitionType[];
 }
 
@@ -83,7 +85,7 @@ function getProfile(intensity: DirectorIntensity, aspect: AspectRatio): Intensit
       maxTextsPerScene: 1,
       propEveryBeat: false,
       shake: 0,
-      transitionPool: ['fade', 'cut', 'fade', 'slide-left'],
+      transitionPool: ['fade'],
     },
     balanced: {
       maxShotSec: vertical ? 2.7 : 4.8,
@@ -92,7 +94,7 @@ function getProfile(intensity: DirectorIntensity, aspect: AspectRatio): Intensit
       maxTextsPerScene: 2,
       propEveryBeat: true,
       shake: 0.35,
-      transitionPool: vertical ? ['cut', 'zoom', 'slide-left', 'cut', 'slide-up'] : ['cut', 'fade', 'slide-left', 'cut', 'zoom'],
+      transitionPool: vertical ? ['zoom', 'cut'] : ['fade', 'fade', 'zoom'],
     },
     energetic: {
       maxShotSec: vertical ? 1.9 : 3.4,
@@ -101,9 +103,7 @@ function getProfile(intensity: DirectorIntensity, aspect: AspectRatio): Intensit
       maxTextsPerScene: 3,
       propEveryBeat: true,
       shake: 0.7,
-      transitionPool: vertical
-        ? ['cut', 'zoom', 'cut', 'slide-up', 'spin-zoom', 'cut', 'glitch']
-        : ['cut', 'zoom', 'slide-left', 'cut', 'flash-white', 'slide-right'],
+      transitionPool: vertical ? ['cut', 'zoom', 'cut', 'slide-up'] : ['zoom', 'fade', 'cut', 'slide-left'],
     },
   };
   return base[intensity];
@@ -266,17 +266,44 @@ function pickTransition(
 ): TransitionType {
   if (!prev) return 'fade';
   if (scene.chapterId && prev.chapterId && scene.chapterId !== prev.chapterId) return 'fade-black';
-  const firstType = analysis.beats[0]?.type;
-  if (firstType === 'reveal') return 'flash-white';
+  // Nhảy thời gian: năm khác cảnh trước, hoặc câu đầu mở bằng mốc thời gian ("Ba năm sau…", "Đêm ấy…")
   const prevYears = prevAnalysis?.years ?? [];
-  if (analysis.years.length > 0 && prevYears.length > 0 && analysis.years[0] !== prevYears[prevYears.length - 1]) {
-    return 'wipe-left';
+  const firstText = (analysis.beats[0]?.text ?? '').replace(/^[^:]{1,30}:\s*/, '');
+  if (
+    (analysis.years.length > 0 && prevYears.length > 0 && analysis.years[0] !== prevYears[prevYears.length - 1]) ||
+    TIME_JUMP_RE.test(firstText)
+  ) {
+    return 'fade-black';
   }
-  if (analysis.mood === 'tense' && prevAnalysis?.mood !== 'tense') return 'fade-black';
+  if (analysis.beats[0]?.type === 'reveal') return 'flash-white';
+  // Cùng địa điểm: cắt thẳng sang góc máy mới (như phim thật), không hiệu ứng
+  if (isSameLocation(scene, prev)) return 'cut';
   const pool = profile.transitionPool;
   let t = pool[idx % pool.length];
-  if (t !== 'cut' && t === lastFancy) t = 'cut';
+  if (t !== 'cut' && t !== 'fade' && t === lastFancy) t = pool.find((x) => x !== lastFancy) ?? 'cut';
   return t;
+}
+
+/** Câu mở đầu báo nhảy thời gian */
+const TIME_JUMP_RE =
+  /^(?:(?:và\s+)?(?:rồi\s+)?(?:chỉ\s+)?(?:ít|vài|mấy|hai|ba|bốn|năm|mười|nhiều|hơn\s+\d+|\d+)\s+(?:ngày|tháng|năm|thế kỷ|thập kỷ)\s+(?:sau|trôi qua)|(?:đến|tới|sang|bước sang|mãi đến|mùa\s+\S+)\s+năm\s+\d{3,4}|(?:đêm|sáng|chiều)\s+(?:ấy|hôm sau|hôm đó)|hôm sau|ít lâu sau|thời gian trôi)/i;
+
+/** Độ dài hiệu ứng chuyển theo kiểu (giây) */
+export function transitionDurationFor(t: TransitionType, vertical: boolean): number {
+  switch (t) {
+    case 'cut':
+      return 0.2;
+    case 'fade':
+      return vertical ? 0.45 : 0.75;
+    case 'fade-black':
+      return vertical ? 0.6 : 1.0;
+    case 'flash-white':
+      return 0.4;
+    case 'zoom':
+      return vertical ? 0.4 : 0.55;
+    default:
+      return vertical ? 0.32 : 0.5;
+  }
 }
 
 interface PlacedVisual {
@@ -455,7 +482,8 @@ function directScene(
   const candidates = beats
     .filter((b) => !b.noText && (b.aiText || TEXT_STYLE_BY_TYPE[b.type]))
     .sort((a, b) => rank(a) - rank(b))
-    .slice(0, profile.maxTextsPerScene + (beats.some((b) => b.fromAi) ? 1 : 0));
+    // Trường đoạn dài: thêm 1 chữ nhấn mỗi ~20 giây — đủ nhấn ý chính mà không chen ngang mạch kể
+    .slice(0, profile.maxTextsPerScene + Math.floor(dur / 20) + (beats.some((b) => b.fromAi) && dur < 20 ? 1 : 0));
   let listCount = 0;
   for (const b of candidates.sort((a, c) => a.start - c.start)) {
     const st = TEXT_STYLE_BY_TYPE[b.type] ?? AI_TEXT_STYLE;
@@ -665,12 +693,8 @@ export function directProject(
 
   // Nền trùng lặp quá nhiều thì phối lại trước khi dựng
   // (chỉ lần dựng đầu — lần chạy lại tôn trọng bối cảnh người dùng đã chọn)
-  if (project.scenes.length >= 3 && !input.director?.lastRunAt) {
-    let dup = 0;
-    for (let i = 1; i < project.scenes.length; i++) {
-      if (project.scenes[i].backgroundId === project.scenes[i - 1].backgroundId) dup++;
-    }
-    if (dup / (project.scenes.length - 1) > 0.34) project = diversifyProjectBackgrounds(project);
+  if (project.scenes.length >= 3 && !input.director?.lastRunAt && unjustifiedRepeatRatio(project) > 0.34) {
+    project = diversifyProjectBackgrounds(project);
   }
 
   const aspect = project.aspectRatio;
@@ -705,7 +729,7 @@ export function directProject(
     if (opts.overrideTransitions !== false || !scene.transition) {
       transition = pickTransition(i, scene, prev, analyses[i], analyses[i - 1], profile, lastFancy);
       scene.transition = transition;
-      scene.transitionDuration = transition === 'cut' ? 0.2 : aspect === '9:16' ? 0.32 : 0.5;
+      scene.transitionDuration = transitionDurationFor(transition, aspect === '9:16');
       if (transition !== 'cut') lastFancy = transition;
     }
     reports.push({

@@ -46,6 +46,7 @@ export const CreateMovieView: React.FC = () => {
   const [mode, setMode] = useState<'api' | 'free'>('api');
   const [director, setDirector] = useState<DirectorIntensity | 'off' | 'auto'>('auto');
   const [autoDesignVisuals, setAutoDesignVisuals] = useState(true);
+  const [editorPass, setEditorPass] = useState(true);
   const directorValue: DirectorIntensity | 'off' =
     director === 'auto' ? (aspectRatio === '9:16' ? 'energetic' : 'balanced') : director;
 
@@ -131,6 +132,7 @@ export const CreateMovieView: React.FC = () => {
           notes,
           director: directorValue,
           autoDesignVisuals,
+          editorPass,
         }),
       });
 
@@ -347,15 +349,15 @@ export const CreateMovieView: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="text-slate-400">Độ dài lời thoại mỗi cảnh</label>
+                <label className="text-slate-400">Độ dài mỗi trường đoạn (một địa điểm, nhiều góc máy)</label>
                 <select
                   value={dialogueDensity}
                   onChange={(e) => setDialogueDensity(e.target.value as DialogueDensity)}
                   className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200"
                 >
-                  <option value="short">Gọn nhanh (18–28 từ/cảnh · hợp Shorts/TikTok/Reels)</option>
-                  <option value="medium">Đầy đủ kể chuyện (32–50 từ/cảnh · 2–3 câu rõ ý)</option>
-                  <option value="deep">Kể sâu chi tiết (55–85 từ/cảnh · 3–4 câu phân tích)</option>
+                  <option value="short">Dồn dập (~15 giây · 35–60 từ · hợp Shorts/TikTok/Reels)</option>
+                  <option value="medium">Kể chuyện liền mạch (~30 giây · 70–120 từ mỗi đoạn)</option>
+                  <option value="deep">Kể sâu chi tiết (~50 giây · 120–170 từ mỗi đoạn)</option>
                 </select>
               </div>
               <div className="sm:col-span-2">
@@ -399,6 +401,16 @@ export const CreateMovieView: React.FC = () => {
                   className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200"
                 />
               </div>
+              <label className="sm:col-span-2 flex items-start gap-2.5 p-2.5 rounded-lg bg-violet-500/5 border border-violet-500/30 cursor-pointer">
+                <input type="checkbox" checked={editorPass} onChange={(e) => setEditorPass(e.target.checked)} className="mt-0.5" />
+                <span>
+                  <span className="font-semibold text-violet-200 block">✍️ Biên tập viên AI đọc lại & chuốt lời kể</span>
+                  <span className="text-[11px] text-slate-400">
+                    Sau bản nháp, AI đọc cả kịch bản như một câu chuyện: nối các đoạn cho liền, xen câu dài/ngắn, bỏ câu cụt và ý lặp —
+                    giữ nguyên năm, tên, con số. Tốn thêm 1 lượt gọi AI.
+                  </span>
+                </span>
+              </label>
               <label className="sm:col-span-2 flex items-start gap-2.5 p-2.5 rounded-lg bg-sky-500/5 border border-sky-500/30 cursor-pointer">
                 <input
                   type="checkbox"

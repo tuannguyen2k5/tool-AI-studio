@@ -87,10 +87,13 @@ function drawSingleSceneContent(
   options: RenderFrameOptions
 ): DialogueClip | undefined {
   ctx.save();
+  // Quá cuối cảnh (đang trong lúc chuyển sang cảnh sau): máy quay trôi tiếp rất nhẹ thay vì khựng lại
+  const overrun = Math.max(0, localT - scene.duration);
+  const drift = 1 + overrun * 0.05;
   const shotCam = scene.shots && scene.shots.length > 0 ? computeShotCamera(scene.shots, localT) : null;
   if (shotCam) {
     // Đưa điểm focus vào giữa khung, kẹp lại để không lộ mép nền
-    const z = Math.max(1, shotCam.zoom);
+    const z = Math.max(1, shotCam.zoom) * drift;
     const half = 0.5 / z;
     const fx = Math.min(1 - half, Math.max(half, shotCam.focusX));
     const fy = Math.min(1 - half, Math.max(half, shotCam.focusY));
@@ -107,7 +110,7 @@ function drawSingleSceneContent(
     const panY = (scene.camera?.panY ?? 0) * ease * h;
 
     ctx.translate(w / 2 + panX, h / 2 + panY);
-    ctx.scale(zoom, zoom);
+    ctx.scale(zoom * drift, zoom * drift);
     ctx.translate(-w / 2, -h / 2);
   }
 
@@ -269,7 +272,8 @@ export function renderMovieFrame(
     const rawP = Math.max(0, Math.min(1, localT / transDur));
     // Smooth cubic ease in-out
     const tp = rawP < 0.5 ? 4 * rawP * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 3) / 2;
-    const prevLocalT = prevScene.duration;
+    // Cảnh trước TIẾP TỤC chuyển động (nhân vật, mây, máy quay) trong lúc chuyển — không đứng hình
+    const prevLocalT = prevScene.duration + localT;
 
     if (transition === 'fade') {
       drawSingleSceneContent(ctx, project, prevScene, prevLocalT, globalTimeSec, w, h, {
@@ -390,14 +394,21 @@ export function renderMovieFrame(
         ctx.restore();
       }
     } else if (transition === 'zoom' || transition === 'zoom-out' || transition === 'spin-zoom') {
+      // Cảnh cũ lao về phía máy (hoặc lùi xa) trong lúc cảnh mới hiện ra — cảm giác "xuyên qua"
+      ctx.save();
+      const ps = transition === 'zoom' ? 1 + tp * 0.45 : transition === 'zoom-out' ? 1 - tp * 0.2 : 1 + tp * 0.25;
+      ctx.translate(w / 2, h / 2);
+      ctx.scale(ps, ps);
+      ctx.translate(-w / 2, -h / 2);
       drawSingleSceneContent(ctx, project, prevScene, prevLocalT, globalTimeSec, w, h, {
         ...options,
         interactive: false,
       });
+      ctx.restore();
       ctx.save();
       const s =
         transition === 'zoom'
-          ? 1.35 - tp * 0.35
+          ? 1.08 - tp * 0.08
           : transition === 'zoom-out'
             ? 0.65 + tp * 0.35
             : 0.4 + tp * 0.6;
