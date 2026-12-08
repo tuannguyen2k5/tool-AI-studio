@@ -27,6 +27,8 @@ import { directProject } from '../../shared/director/autoDirector.js';
 import { snapshotBeforeAi } from '../services/snapshotService.js';
 import { renderContactSheets, reviewProjectVisualsWithAi } from '../services/visualReviewService.js';
 import { buildVisualReviewPrompt, parseVisualReview, pickReviewFrames } from '../../shared/review/visualReview.js';
+import { renderMotionSheets, reviewProjectMotionWithAi } from '../services/motionReviewService.js';
+import { parseMotionReview, pickMotionStrips } from '../../shared/review/motionReview.js';
 
 export const aiRouter = Router();
 
@@ -205,6 +207,33 @@ aiRouter.post('/visual-review/sheets', async (req, res) => {
     const picks = pickReviewFrames(project);
     if (picks.length === 0) return res.status(400).json({ error: 'Phim chưa có cảnh nào để soát hình.' });
     res.json({ prompt: buildVisualReviewPrompt(project, picks, 'sheet'), sheets: await renderContactSheets(project, picks), frames: picks.length });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/** AI soát chuyển động: dải 4 khung liên tiếp ở các đoạn có chuyển động (rawText = chế độ dán miễn phí) */
+aiRouter.post('/motion-review', async (req, res) => {
+  try {
+    const { project, rawText } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    const report =
+      typeof rawText === 'string' && rawText.trim()
+        ? parseMotionReview(rawText, project, pickMotionStrips(project))
+        : await reviewProjectMotionWithAi(project);
+    res.json({ report });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/** Chế độ miễn phí: ảnh dải chuyển động (nhãn M1…) + prompt để dán vào chat AI */
+aiRouter.post('/motion-review/sheets', async (req, res) => {
+  try {
+    const { project } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    const r = await renderMotionSheets(project);
+    res.json({ prompt: r.prompt, sheets: r.sheets, strips: r.strips.length });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }

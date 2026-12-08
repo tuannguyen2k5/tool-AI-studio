@@ -377,7 +377,8 @@ function directScene(
       animation: 'walk',
       emotion: 'happy',
       startTime: 0,
-      duration: Math.min(0.9, Math.max(0.5, (beats[0]?.start ?? 0.6) + 0.3)),
+      // Bước vào đủ chậm để thấy bước chân (≤ ~0.45 khung/giây), không lướt
+      duration: Number(Math.min(1.8, Math.max(1, Math.abs(presenter.x - (presenter.x < 0.5 ? -0.15 : 1.15)) / 0.45)).toFixed(2)),
       fromX: presenter.x < 0.5 ? -0.15 : 1.15,
     });
   }

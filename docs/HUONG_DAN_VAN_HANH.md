@@ -78,6 +78,7 @@ Vào **Studio dựng phim**.
 ### Bước 5: Soát lỗi
 
 - **Soát hình** (menu Công cụ): AI xem các khung hình chính và chỉ ra bối cảnh lệch, chữ che mặt, đạo cụ sai thời đại, khung bị cắt… Bấm sửa từng lỗi hoặc **Sửa tự động**. Có chế độ dán miễn phí: tải ảnh ghép và prompt, dán vào AI bản web.
+- **Soát chuyển động** (thẻ **Chuyển động** trong cửa sổ Soát hình): bắt lỗi chỉ lộ ra khi phim chạy — chữ/đạo cụ chớp nhoáng, máy zoom/lia gắt, nhân vật trượt không bước chân hoặc đi vào quá nhanh, nhầm người nói, chữ chồng nhau. Phần **kiểm tra bằng luật** miễn phí: bấm **Làm mượt N chỗ** hoặc **Sửa** từng dòng. Bấm **AI soát chuyển động** để AI xem các dải 4 khung liên tiếp (M1, M2…) ở đoạn nhiều chuyển động; bản sửa "làm mượt" bớt zoom/lia, cho nhân vật đi chậm lại và giữ chữ đủ lâu. Lỗi chuyển động cũng hiện trong Soát phim (QA) và sửa được bằng nút sửa nhanh.
 - **Soát phim (QA)** (menu Công cụ): kiểm lỗi kỹ thuật như câu chưa có giọng, chữ quá dài, ký tự lạ, sự kiện bị nghi sai. Nhiều lỗi có nút sửa nhanh.
 - **Đa dạng kênh** (trang Kịch bản): so với các video cùng chủ đề trước đó để tránh lặp bối cảnh, câu mở đầu, kiểu tiêu đề.
 
@@ -106,7 +107,7 @@ Vào **Tự động hóa khép kín**. Máy tự làm trọn chu trình:
 1. Học từ số liệu các video đã đăng.
 2. Sinh ý tưởng mới và xếp vào lịch đăng.
 3. Viết kịch bản, AI vẽ hình, tạo giọng đọc.
-4. **AI soát hình** và tự sửa lỗi hình.
+4. **AI soát hình** và tự sửa lỗi hình, rồi **soát chuyển động** (luật miễn phí + AI xem dải khung liên tiếp) và tự làm mượt.
 5. Kiểm chứng sự kiện và chấm **Cổng kiểm duyệt** (điểm nền tảng, độ đa dạng, lỗi QA, điểm hình).
 6. Xuất MP4 (kèm bản khổ còn lại và Shorts nếu bật), đóng gói `.zip`.
 7. Gửi Webhook (Discord, n8n, Make, Zapier) nếu đạt; nếu không đạt thì giữ lại ở trạng thái **cần duyệt** kèm lý do.
@@ -146,6 +147,7 @@ Tập ở trạng thái **cần duyệt**: mở dự án đó, đọc lý do, s�
 - [ ] Mọi câu đã có giọng đọc (bước "Giọng đọc" có dấu tích).
 - [ ] Kiểm chứng sự kiện không còn mục "sai".
 - [ ] Soát hình đạt từ 7/10 và không còn lỗi nặng.
+- [ ] Thẻ Chuyển động báo "Không thấy lỗi chuyển động nào".
 - [ ] Soát phim (QA) không còn lỗi đỏ.
 - [ ] Đã có ảnh bìa, tiêu đề và mô tả cho từng nền tảng.
 - [ ] Xem lại bản MP4 xuất ra ít nhất một lượt từ đầu đến cuối.

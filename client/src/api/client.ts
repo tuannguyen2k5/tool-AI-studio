@@ -125,6 +125,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ project }),
     }),
+  motionReview: (project: MovieProject, rawText?: string) =>
+    reqJson<{ report: VisualReviewReport }>('/api/ai/motion-review', {
+      method: 'POST',
+      body: JSON.stringify({ project, rawText }),
+    }),
+  motionReviewSheets: (project: MovieProject) =>
+    reqJson<{ prompt: string; sheets: string[]; strips: number }>('/api/ai/motion-review/sheets', {
+      method: 'POST',
+      body: JSON.stringify({ project }),
+    }),
   drawLocations: (project: MovieProject, keys: string[]) =>
     reqJson<{ project: MovieProject; drawn: number }>('/api/ai/draw-locations', {
       method: 'POST',

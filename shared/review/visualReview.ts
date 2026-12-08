@@ -23,6 +23,10 @@ import { getSceneBounds } from '../engine/renderFrame.js';
 import { extractJsonBlock } from '../utils/promptBuilder.js';
 import { setLocationBackground } from '../director/locationBible.js';
 import { normalizeLocation } from '../utils/location.js';
+import { applyMotionFixes, MOTION_LIMITS, sceneMotionSignature } from './motionCheck.js';
+
+/** frame: soát khung tĩnh (project.visualReview); motion: soát dải chuyển động (project.motionReview) */
+export type ReviewKind = 'frame' | 'motion';
 
 const BRAND_OUTRO_ID = 'brand_outro';
 export const MAX_REVIEW_FRAMES = 24;
@@ -52,6 +56,7 @@ export const ISSUE_LABELS: Record<VisualIssueType, string> = {
   empty_frame: 'Khung trống trải',
   cluttered: 'Khung rối mắt',
   low_contrast: 'Khó nhìn / chìm màu',
+  motion_glitch: 'Chuyển động giật/lỗi',
   other: 'Khác',
 };
 
@@ -308,7 +313,40 @@ export function mergeReviewReports(reports: VisualReviewReport[]): VisualReviewR
 /** Khung có còn đúng với cảnh hiện tại (chưa bị sửa hình sau lần soát)? */
 export function isFrameCurrent(project: MovieProject, f: VisualReviewFrame): boolean {
   const sc = project.scenes.find((s) => s.id === f.sceneId);
-  return Boolean(sc && sceneVisualSignature(project, sc) === f.signature);
+  if (!sc) return false;
+  return (f.kind === 'motion' ? sceneMotionSignature(sc) : sceneVisualSignature(project, sc)) === f.signature;
+}
+
+/**
+ * Làm mượt mọi chuyển động chạm vào khoảng [t0, t1] của cảnh: góc máy bớt nửa độ zoom/lia,
+ * nhân vật di chuyển chậm lại (×1.5, có bước chân), chữ/đạo cụ bật ra hiện đủ lâu để kịp nhìn.
+ */
+export function smoothMotionWindow(sc: Scene, t0: number, t1: number): void {
+  const hits = (start: number, dur: number) => start < t1 && start + dur > t0;
+  for (const shot of sc.shots ?? []) {
+    if (!hits(shot.startTime, shot.duration)) continue;
+    const mid = (shot.zoomFrom + shot.zoomTo) / 2;
+    shot.zoomFrom = Number((mid + (shot.zoomFrom - mid) * 0.5).toFixed(3));
+    shot.zoomTo = Number((mid + (shot.zoomTo - mid) * 0.5).toFixed(3));
+    if (shot.ease === 'punch') shot.ease = 'smooth';
+    if (shot.focusFromX !== undefined) shot.focusFromX = Number((shot.focusX + (shot.focusFromX - shot.focusX) * 0.5).toFixed(3));
+    if (shot.focusFromY !== undefined) shot.focusFromY = Number((shot.focusY + (shot.focusFromY - shot.focusY) * 0.5).toFixed(3));
+  }
+  if (!sc.shots?.length && hits(0, sc.duration)) {
+    const mid = (sc.camera.startZoom + sc.camera.endZoom) / 2;
+    sc.camera = { ...sc.camera, startZoom: mid + (sc.camera.startZoom - mid) * 0.5, endZoom: mid + (sc.camera.endZoom - mid) * 0.5, panX: sc.camera.panX * 0.5, panY: sc.camera.panY * 0.5 };
+  }
+  for (const a of sc.actions) {
+    if (a.fromX === undefined || !hits(a.startTime, a.duration)) continue;
+    a.duration = Number(Math.min(Math.max(a.duration * 1.5, a.duration), Math.max(a.duration, sc.duration - a.startTime)).toFixed(2));
+    if (a.animation !== 'walk' && a.animation !== 'run') a.animation = 'walk';
+  }
+  const minSec = 1.2;
+  for (const item of [...sc.texts, ...sc.props]) {
+    if (item.startTime < t0 || item.startTime > t1 || item.duration >= minSec) continue;
+    const need = Math.min(minSec, Math.max(MOTION_LIMITS.MIN_TEXT_SEC, sc.duration - item.startTime));
+    item.duration = Number(Math.max(item.duration, need).toFixed(2));
+  }
 }
 
 export const AUTO_FIXABLE = (fix?: VisualFixAction) => Boolean(fix && fix.action !== 'redraw_background');
@@ -324,9 +362,9 @@ export interface ApplyVisualFixesResult {
  * Áp các bản sửa (mặc định: mọi lỗi chưa xử lý có bản sửa tự động; hoặc chỉ issueIds).
  * Không sửa đầu vào. Lỗi của khung đã cũ (cảnh bị sửa sau lần soát) bị bỏ qua.
  */
-export function applyVisualFixes(input: MovieProject, issueIds?: string[]): ApplyVisualFixesResult {
-  const project: MovieProject = JSON.parse(JSON.stringify(input));
-  const report = project.visualReview;
+export function applyVisualFixes(input: MovieProject, issueIds?: string[], kind: ReviewKind = 'frame'): ApplyVisualFixesResult {
+  let project: MovieProject = JSON.parse(JSON.stringify(input));
+  const report = kind === 'motion' ? project.motionReview : project.visualReview;
   const redraw = new Set<string>();
   let applied = 0;
   if (!report) return { project, applied, redrawLocationKeys: [] };
@@ -334,6 +372,8 @@ export function applyVisualFixes(input: MovieProject, issueIds?: string[]): Appl
   // Kiểm tra "còn hiệu lực" theo ảnh chụp đầu vào, trước khi sửa (sửa xong thì chữ ký đổi)
   const current = new Set(report.frames.filter((f) => isFrameCurrent(input, f)).map((f) => f.ref));
   const widened = new Set<string>();
+  const smoothed = new Set<string>();
+  const motionScenes = new Set<string>();
   for (const f of report.frames) {
     if (!current.has(f.ref)) continue;
     const sc = project.scenes.find((s) => s.id === f.sceneId);
@@ -410,6 +450,15 @@ export function applyVisualFixes(input: MovieProject, issueIds?: string[]): Appl
           }
           break;
         }
+        case 'smooth_motion': {
+          const times = f.times?.length ? f.times : [f.localT];
+          const key = `${sc.id}@${times.join(',')}`;
+          if (smoothed.has(key)) break;
+          smoothed.add(key);
+          smoothMotionWindow(sc, Math.min(...times) - 0.3, Math.max(...times) + 0.3);
+          motionScenes.add(sc.id);
+          break;
+        }
         case 'change_background':
           if (sc.location?.trim()) setLocationBackground(project, normalizeLocation(sc.location), fix.backgroundId, 'user');
           else sc.backgroundId = fix.backgroundId;
@@ -431,21 +480,26 @@ export function applyVisualFixes(input: MovieProject, issueIds?: string[]): Appl
       }
     }
   }
+  // Làm mượt xong: chạy thêm luật chuyển động cho các cảnh đó (giữ báo cáo đang sửa)
+  if (motionScenes.size > 0) {
+    const sceneOf = new Map(project.scenes.map((s) => [s.id, s]));
+    const ruled = applyMotionFixes(project).project;
+    project.scenes = ruled.scenes.map((s) => (motionScenes.has(s.id) ? s : sceneOf.get(s.id)!));
+  }
   // Sửa xong: cập nhật chữ ký các khung để lỗi đã sửa không bị coi là "cũ"
   for (const f of report.frames) {
     if (!current.has(f.ref)) continue;
     const sc = project.scenes.find((s) => s.id === f.sceneId);
-    if (sc) f.signature = sceneVisualSignature(project, sc);
+    if (sc) f.signature = f.kind === 'motion' ? sceneMotionSignature(sc) : sceneVisualSignature(project, sc);
   }
   return { project, applied, redrawLocationKeys: [...redraw] };
 }
 
 /** Cảnh báo QA từ lần soát hình gần nhất (chỉ khung còn hiệu lực, lỗi chưa xử lý mức high/medium) */
 export function visualReviewQaIssues(project: MovieProject): QaIssue[] {
-  const report = project.visualReview;
-  if (!report) return [];
   const out: QaIssue[] = [];
-  for (const f of report.frames) {
+  const frames = [...(project.visualReview?.frames ?? []), ...(project.motionReview?.frames ?? [])];
+  for (const f of frames) {
     if (!isFrameCurrent(project, f)) continue;
     const sc = project.scenes.find((s) => s.id === f.sceneId);
     for (const it of f.issues) {
@@ -485,6 +539,8 @@ export function describeFix(fix: VisualFixAction | undefined, project: MovieProj
       return `Đổi nét mặt: ${fix.emotion}`;
     case 'widen_shot':
       return 'Nới góc máy (bớt zoom)';
+    case 'smooth_motion':
+      return 'Làm mượt: bớt zoom/lia, đi chậm lại, chữ hiện lâu hơn';
     case 'change_background':
       return `Đổi bối cảnh: ${bgName(project, fix.backgroundId)}`;
     case 'redraw_background':

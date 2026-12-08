@@ -4,6 +4,7 @@ import { factCheckQaIssues } from '../factcheck/factCheck.js';
 import { isSameLocation } from './location.js';
 import { groupScenesByLocation, weakLocations } from '../director/locationBible.js';
 import { visualReviewQaIssues } from '../review/visualReview.js';
+import { applyMotionFixes, motionQaIssues } from '../review/motionCheck.js';
 
 export function runProjectQa(project: MovieProject): QaIssue[] {
   const issues: QaIssue[] = [];
@@ -21,6 +22,7 @@ export function runProjectQa(project: MovieProject): QaIssue[] {
 
   issues.push(...factCheckQaIssues(project));
   issues.push(...visualReviewQaIssues(project));
+  issues.push(...motionQaIssues(project));
 
   // Ký tự Hán/Nhật/Hàn lẫn vào lời Việt (AI đôi khi viết "bất滅" thay vì "bất diệt") — hiện ô vuông & giọng đọc sai
   if ((project.language ?? 'vi') === 'vi') {
@@ -216,12 +218,15 @@ export function runProjectQa(project: MovieProject): QaIssue[] {
 export function autoFixProjectQa(project: MovieProject, onlyIssueId?: string): MovieProject {
   const cloned: MovieProject = JSON.parse(JSON.stringify(project));
   const issues = runProjectQa(cloned).filter((i) => i.autoFixable && (!onlyIssueId || i.id === onlyIssueId));
+  const motionIds: string[] = [];
 
   for (const issue of issues) {
     const scene = cloned.scenes.find((s) => s.id === issue.sceneId);
     if (!scene) continue;
 
-    if (issue.code === 'DIALOGUE_OVERFLOW') {
+    if (issue.code === 'MOTION_ISSUE') {
+      motionIds.push(issue.id.replace(/^qa-motion-/, ''));
+    } else if (issue.code === 'DIALOGUE_OVERFLOW') {
       let maxEnd = scene.duration;
       for (const d of scene.dialogues) {
         const end = d.startTime + (d.audioDuration || d.duration || 2.5) + 0.35;
@@ -257,6 +262,8 @@ export function autoFixProjectQa(project: MovieProject, onlyIssueId?: string): M
     }
   }
 
-  cloned.updatedAt = new Date().toISOString();
-  return cloned;
+  // Lỗi chuyển động: sửa sau cùng (sau khi thời lượng cảnh đã chốt)
+  const result = motionIds.length > 0 ? applyMotionFixes(cloned, motionIds).project : cloned;
+  result.updatedAt = new Date().toISOString();
+  return result;
 }

@@ -818,8 +818,17 @@ export function applyChannelImprovement(
         partB.title = `${partB.title} (2)`;
         partB.duration = halfDur;
         partB.camera = { startZoom: 1.06, endZoom: 1.0, panX: 0, panY: 0 };
+        // Mục của Đạo diễn (dir_) và danh sách góc máy: bỏ để Đạo diễn dựng lại theo nhịp mới.
+        // Sửa tay chúng sẽ khiến Đạo diễn tưởng người dùng đã sửa và giữ mốc giờ cũ (vượt cuối cảnh → không hiện).
+        for (const part of [sc, partB]) {
+          part.props = part.props.filter((p) => !p.id.startsWith('dir_'));
+          part.texts = part.texts.filter((t) => !t.id.startsWith('dir_'));
+          part.actions = part.actions.filter((x) => !x.id.startsWith('dir_'));
+          delete part.shots;
+        }
         const afterBg = sIdx + 1 < next.scenes.length ? next.scenes[sIdx + 1].backgroundId : '';
-        partB.backgroundId = pickNextDiverseBackground(
+        // Cùng địa điểm ⇒ cùng bối cảnh: chỉ đổi nền khi cảnh không ghi địa điểm
+        if (!sc.location?.trim()) partB.backgroundId = pickNextDiverseBackground(
           next.niche,
           [sc.backgroundId, afterBg],
           `${partB.title} ${partB.dialogues.map((d) => d.text).join(' ')}`,

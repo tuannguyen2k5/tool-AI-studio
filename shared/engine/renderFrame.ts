@@ -52,6 +52,13 @@ export interface RenderFrameOptions {
  * 0 = mở rộng (A/Ă/Â), 1 = tròn lớn (O/Ô/Ơ), 2 = tròn nhỏ (U/Ư),
  * 3 = ngang cười (E/Ê/I/Y), 4 = khép môi (M/B/P), 5 = trung tính.
  */
+const HOST_RE = /dẫn chuyện|dẫn truyện|kể chuyện|người dẫn|\bhost\b|\bMC\b/i;
+
+/** Nhân vật là người dẫn chuyện (đứng kể thay narrator) */
+export function isHostCharacter(id: string, def?: { name?: string; role?: string } | null): boolean {
+  return id.startsWith('mc_') || HOST_RE.test(`${def?.name ?? ''} ${def?.role ?? ''}`);
+}
+
 export function getVietnameseViseme(word: string, progress = 0.5): number {
   const clean = (word || '').toLowerCase().replace(/[^a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/g, '');
   if (!clean) return 5;
@@ -143,6 +150,13 @@ function drawSingleSceneContent(
 
   // 3. Actors sorted by Y (depth)
   const actorsSorted = [...scene.actors].sort((a, b) => a.y - b.y);
+  // Lời người kể (narrator) do người dẫn chuyện trên hình nói: chỉ nhép môi 1 người dẫn đầu tiên
+  const narratorHostId =
+    activeDialogue?.characterId === 'narrator' && !scene.actors.some((a) => a.characterId === 'narrator' || a.id === 'narrator')
+      ? scene.actors.find((a) =>
+          isHostCharacter(a.characterId, project.characters.find((c) => c.id === a.characterId) ?? getCharacterPreset(a.characterId))
+        )?.id
+      : undefined;
   for (const actor of actorsSorted) {
     const charDef =
       project.characters.find((c) => c.id === actor.characterId) ??
@@ -174,7 +188,9 @@ function drawSingleSceneContent(
     let mouthShape = 0;
     if (
       activeDialogue &&
-      (activeDialogue.characterId === actor.characterId || activeDialogue.characterId === actor.id)
+      (activeDialogue.characterId === actor.characterId ||
+        activeDialogue.characterId === actor.id ||
+        actor.id === narratorHostId)
     ) {
       const rel = localT - activeDialogue.startTime;
       const timings = activeDialogue.wordTimings;

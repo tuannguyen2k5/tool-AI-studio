@@ -53,6 +53,8 @@ import {
 import { exportManager } from './exportService.js';
 import { reviewProjectVisualsWithAi } from './visualReviewService.js';
 import { applyVisualFixes } from '../../shared/review/visualReview.js';
+import { reviewProjectMotionWithAi } from './motionReviewService.js';
+import { applyMotionFixes } from '../../shared/review/motionCheck.js';
 import { createPublishKitZip } from './publishKitService.js';
 import { synthesizeProjectTts } from './ttsService.js';
 
@@ -768,6 +770,25 @@ class AutopilotManager {
           run.visualReviewSummary = `Soát hình không khả dụng (${err?.message}).`;
           await pushLog('visual_review', run.visualReviewSummary);
         }
+
+        // 6b. Soát chuyển động: luật miễn phí trước, rồi AI xem dải khung liên tiếp
+        await pushLog('visual_review', 'Đang soát chuyển động (luật + AI xem dải khung liên tiếp)...');
+        const ruled = applyMotionFixes(project);
+        project = ruled.project;
+        let motionNote = `làm mượt ${ruled.fixed} chỗ bằng luật`;
+        try {
+          const mr = await reviewProjectMotionWithAi(project);
+          project.motionReview = mr;
+          const mf = applyVisualFixes(project, undefined, 'motion');
+          project = mf.project;
+          const mIssues = mr.frames.reduce((a, f) => a + f.issues.length, 0);
+          motionNote += `; AI soát ${mr.frames.length} dải: ${mr.overall}/10, ${mIssues} lỗi, tự sửa ${mf.applied}`;
+        } catch (err: any) {
+          motionNote += `; AI soát chuyển động không khả dụng (${err?.message})`;
+        }
+        run.visualReviewSummary = `${run.visualReviewSummary ?? ''} Chuyển động: ${motionNote}.`.trim();
+        await saveProject(project);
+        await pushLog('visual_review', `Chuyển động: ${motionNote}.`);
       }
       assertNotCancelled();
 

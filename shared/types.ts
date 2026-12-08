@@ -451,6 +451,7 @@ export interface FactCheckReport {
 
 /** AI soát hình (GĐ4): AI nhìn các khung hình chính và chỉ lỗi hình */
 export type VisualIssueType =
+  | 'motion_glitch'
   | 'background_mismatch'
   | 'character_mismatch'
   | 'text_overlap'
@@ -463,6 +464,8 @@ export type VisualIssueType =
   | 'other';
 
 export type VisualFixAction =
+  /** Làm mượt chuyển động trong khoảng dải khung (zoom/lia/đi/chữ chớp) */
+  | { action: 'smooth_motion' }
   | { action: 'move_text'; textId: string; y: number }
   | { action: 'remove_text'; textId: string }
   | { action: 'edit_text'; textId: string; text: string }
@@ -487,8 +490,12 @@ export interface VisualReviewIssue {
 }
 
 export interface VisualReviewFrame {
-  /** "F1", "F2"… */
+  /** "F1", "F2"… (khung) hoặc "M1"… (dải chuyển động) */
   ref: string;
+  /** frame: 1 khung; motion: dải khung liên tiếp (times) */
+  kind?: 'frame' | 'motion';
+  /** Các thời điểm trong cảnh của dải chuyển động */
+  times?: number[];
   sceneId: string;
   /** Thời điểm trong cảnh (giây) */
   localT: number;
@@ -603,6 +610,8 @@ export interface MovieProject {
   factCheck?: FactCheckReport;
   /** Kết quả AI soát hình gần nhất */
   visualReview?: VisualReviewReport;
+  /** AI soát chuyển động (dải khung liên tiếp) */
+  motionReview?: VisualReviewReport;
   /** Bối cảnh vector do AI tự phân tích kịch bản và vẽ riêng cho phim */
   customBackgrounds?: Record<string, CustomBackgroundSpec>;
   /** Sổ địa điểm: mỗi địa điểm trong truyện dùng một bối cảnh (gán tự động hoặc người dùng chọn) */
@@ -635,6 +644,7 @@ export interface QaIssue {
     | 'LOCATION_WEAK_MATCH'
     | 'LOCATION_INCONSISTENT'
     | 'VISUAL_ISSUE'
+    | 'MOTION_ISSUE'
     | 'FOREIGN_CHARS';
   message: string;
   suggestion: string;
