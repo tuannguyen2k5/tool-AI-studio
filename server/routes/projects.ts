@@ -7,6 +7,7 @@ import {
 } from '../utils/storage.js';
 import { createShortCutFromProject } from '../../shared/utils/channelEvaluator.js';
 import { analyzeChannelVariety } from '../../shared/playbook/channelVariety.js';
+import { deleteSnapshots, getSnapshot, listSnapshots, saveSnapshot } from '../services/snapshotService.js';
 
 export const projectsRouter = Router();
 
@@ -61,6 +62,32 @@ projectsRouter.put('/:id', async (req, res) => {
   }
 });
 
+/** Lịch sử phiên bản (bản tự lưu trước mỗi thao tác AI) */
+projectsRouter.get('/:id/snapshots', async (req, res) => {
+  try {
+    res.json({ snapshots: await listSnapshots(req.params.id) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+projectsRouter.get('/:id/snapshots/:snapId', async (req, res) => {
+  const project = await getSnapshot(req.params.id, req.params.snapId);
+  if (!project) return res.status(404).json({ error: 'Không tìm thấy bản lưu này.' });
+  res.json({ project });
+});
+
+projectsRouter.post('/:id/snapshots', async (req, res) => {
+  try {
+    const { project, label } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    const meta = await saveSnapshot({ ...project, id: req.params.id }, String(label || 'Bản lưu tay'));
+    res.json({ snapshot: meta });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 projectsRouter.post('/:id/short-cut', async (req, res) => {
   const proj = await getProject(req.params.id);
   if (!proj) return res.status(404).json({ error: 'Không tìm thấy phim.' });
@@ -72,5 +99,6 @@ projectsRouter.post('/:id/short-cut', async (req, res) => {
 projectsRouter.delete('/:id', async (req, res) => {
   const ok = await deleteProject(req.params.id);
   if (!ok) return res.status(404).json({ error: 'Không tìm thấy phim.' });
+  await deleteSnapshots(req.params.id);
   res.json({ ok: true });
 });

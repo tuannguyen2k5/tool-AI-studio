@@ -6,6 +6,7 @@ import {
   VOICE_OPTIONS,
 } from '../services/ttsService.js';
 import { saveProject } from '../utils/storage.js';
+import { snapshotBeforeAi } from '../services/snapshotService.js';
 
 export const ttsRouter = Router();
 
@@ -44,6 +45,7 @@ ttsRouter.post('/record', async (req, res) => {
 ttsRouter.post('/synthesize-project', async (req, res) => {
   const { project, autoFitDuration = true, persist = true } = req.body ?? {};
   const useSse = req.headers.accept?.includes('text/event-stream');
+  if (project?.scenes) await snapshotBeforeAi(project, 'Trước khi tạo giọng đọc & xếp nhịp');
 
   if (useSse) {
     res.setHeader('Content-Type', 'text/event-stream');

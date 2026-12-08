@@ -19,11 +19,11 @@ import {
 import { autoFixProjectQa, runProjectQa } from '../shared/utils/qaChecker.js';
 
 describe('Background Catalog, Atmosphere & Smart Diversification', () => {
-  it('provides 37 unique backgrounds and 8 atmosphere effects', () => {
+  it('provides 37 unique backgrounds and 10 atmosphere effects', () => {
     expect(BACKGROUND_CATALOG.length).toBeGreaterThanOrEqual(37);
     const uniqueIds = new Set(BACKGROUND_CATALOG.map((b) => b.id));
     expect(uniqueIds.size).toBe(BACKGROUND_CATALOG.length);
-    expect(ATMOSPHERE_CATALOG).toHaveLength(8);
+    expect(ATMOSPHERE_CATALOG).toHaveLength(10);
   });
 
   it('picks context-matched backgrounds while avoiding excluded adjacent IDs', () => {
@@ -94,7 +94,7 @@ describe('Background Catalog, Atmosphere & Smart Diversification', () => {
     }
   });
 
-  it('renders all 37 backgrounds and all 8 atmosphere overlays cleanly via @napi-rs/canvas', () => {
+  it('renders all 37 backgrounds and all 10 atmosphere overlays cleanly via @napi-rs/canvas', () => {
     const canvas = createCanvas(640, 360);
     const ctx = canvas.getContext('2d');
     for (const bg of BACKGROUND_CATALOG) {

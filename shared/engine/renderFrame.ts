@@ -40,6 +40,11 @@ export interface RenderFrameOptions {
   selection?: SelectionState | null;
   interactive?: boolean;
   imageCache?: Map<string, unknown>;
+  /**
+   * Lớp cần vẽ: 'all' (mặc định), 'stage' = bối cảnh + nhân vật + đạo cụ (không chữ/phụ đề/logo),
+   * 'background' = chỉ bối cảnh (ảnh xem trước bảng phân cảnh).
+   */
+  layers?: 'all' | 'stage' | 'background';
 }
 
 /**
@@ -124,11 +129,17 @@ function drawSingleSceneContent(
     scene.timeOfDay ?? 'day',
     project.artStyle,
     scene.atmosphere ?? 'none',
-    project.customBackgrounds
+    project.customBackgrounds,
+    scene.backgroundVariant
   );
 
   // 2. Active dialogue for lip-sync
   const activeDialogue = findActiveDialogue(scene, localT);
+  const layers = options.layers ?? 'all';
+  if (layers === 'background') {
+    ctx.restore();
+    return activeDialogue;
+  }
 
   // 3. Actors sorted by Y (depth)
   const actorsSorted = [...scene.actors].sort((a, b) => a.y - b.y);
@@ -221,7 +232,7 @@ function drawSingleSceneContent(
   ctx.restore();
 
   // 5. Text / Callout overlays (screen space)
-  for (const tc of scene.texts) {
+  for (const tc of layers === 'all' ? scene.texts : []) {
     if (localT < tc.startTime || localT > tc.startTime + tc.duration) continue;
     drawTextClipOverlay(
       ctx,
@@ -454,7 +465,8 @@ export function renderMovieFrame(
   drawPaperTextureOverlay(ctx, w, h, project.artStyle);
 
   // 7. Phụ đề đa kiểu (kiểu riêng từng câu thoại hoặc kiểu chung của phim)
-  if (project.showSubtitles && activeDialogue) {
+  const overlays = (options.layers ?? 'all') === 'all';
+  if (overlays && project.showSubtitles && activeDialogue) {
     drawProjectSubtitle(
       ctx,
       activeDialogue,
@@ -467,7 +479,7 @@ export function renderMovieFrame(
   }
 
   // 8. Logo chìm của kênh (brand kit)
-  if (project.brand?.watermark) {
+  if (overlays && project.brand?.watermark) {
     drawBrandWatermark(
       ctx,
       project.brand,

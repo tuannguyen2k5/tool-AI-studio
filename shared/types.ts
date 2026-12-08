@@ -31,7 +31,9 @@ export type AtmosphereEffect =
   | 'fog'
   | 'sparkles'
   | 'bokeh'
-  | 'data_rain';
+  | 'data_rain'
+  | 'smoke'
+  | 'embers';
 
 export type BgmPreset =
   | 'none'
@@ -161,7 +163,14 @@ export type ScenicMotif =
   | 'spotlight'
   | 'grid_floor'
   | 'fire_torch'
-  | 'ship';
+  | 'ship'
+  | 'fort'
+  | 'war_flag'
+  | 'tent'
+  | 'city_gate'
+  | 'smoke_column'
+  | 'bamboo'
+  | 'bridge';
 
 export interface VectorDrawOp {
   op: 'rect' | 'circle' | 'ellipse' | 'polygon' | 'line' | 'arc' | 'text' | 'motif';
@@ -195,6 +204,18 @@ export interface VectorDrawOp {
   accent?: string;
   count?: number;
   anim?: VectorAnim;
+  /** Lớp chiều sâu: far (xa, sau sương chân trời) | mid (mặc định) | near (tiền cảnh, đậm) */
+  depth?: 'far' | 'mid' | 'near';
+}
+
+/** Sắc màu phủ lên bối cảnh để 2 nơi dùng chung bối cảnh vẽ sẵn trông khác nhau */
+export type BackgroundTint = 'none' | 'warm' | 'cool' | 'ember' | 'mist' | 'dawn' | 'gold' | 'dusk';
+
+/** Biến thể của một bối cảnh vẽ sẵn cho từng địa điểm: sắc màu + vật mốc phủ thêm (motif) */
+export interface BackgroundVariant {
+  tint?: BackgroundTint;
+  /** Chỉ các lớp "op":"motif" ở xa (sát chân trời, hai bên khung) để không che nhân vật */
+  landmarks?: VectorDrawOp[];
 }
 
 export interface CustomBackgroundSpec {
@@ -208,6 +229,10 @@ export interface CustomBackgroundSpec {
   groundTop: string;
   groundBottom: string;
   lighting?: 'warm' | 'cool' | 'dramatic' | 'neon' | 'vintage' | 'natural';
+  /** Chất liệu mặt đất vẽ thêm (cỏ, đất, đá, nước, cát, sàn gỗ, sàn gạch, tuyết) */
+  groundDetail?: 'grass' | 'dirt' | 'stone' | 'water' | 'sand' | 'wood_floor' | 'tile_floor' | 'snow' | 'none';
+  /** Độ sương chân trời 0..0.6 (phối cảnh khí quyển: vật ở xa mờ dần) */
+  haze?: number;
   celestial?: {
     kind: 'sun' | 'moon' | 'planet' | 'stars' | 'none';
     x: number;
@@ -363,6 +388,8 @@ export interface Scene {
   backgroundId: string;
   timeOfDay: 'day' | 'sunset' | 'night';
   atmosphere?: AtmosphereEffect;
+  /** Biến thể bối cảnh theo địa điểm (sắc màu, vật mốc) — do sổ địa điểm đặt */
+  backgroundVariant?: BackgroundVariant;
   camera: CameraKeyframe;
   /** Nếu có, thay thế camera đơn: danh sách góc máy theo thời gian */
   shots?: CameraShot[];
@@ -388,6 +415,12 @@ export interface LocationEntry {
   /** match = máy khớp theo tên; ai = giữ lựa chọn của AI viết kịch bản; custom = AI vẽ riêng; user = người dùng chọn (không bị ghi đè) */
   source: 'match' | 'ai' | 'custom' | 'user';
   timeOfDay?: 'day' | 'sunset' | 'night';
+  /** Bối cảnh AI viết kịch bản chọn lúc đầu — để nút "Về bối cảnh gốc" */
+  originalBackgroundId?: string;
+  /** Biến thể đang dùng cho địa điểm (máy tự chọn) */
+  variant?: BackgroundVariant;
+  /** Người dùng tắt biến thể cho địa điểm này */
+  variantOff?: boolean;
 }
 
 export interface Chapter {

@@ -68,12 +68,32 @@ export interface StorageStats {
   bgmFiles: BgmFileItem[];
 }
 
+export interface SnapshotMeta {
+  id: string;
+  projectId: string;
+  label: string;
+  createdAt: string;
+  sceneCount: number;
+  durationSec: number;
+}
+
 export interface BatchState {
   items: BatchItem[];
   running: boolean;
 }
 
 export const api = {
+  listSnapshots: (projectId: string) =>
+    reqJson<{ snapshots: SnapshotMeta[] }>(`/api/projects/${encodeURIComponent(projectId)}/snapshots`),
+  getSnapshot: (projectId: string, snapshotId: string) =>
+    reqJson<{ project: MovieProject }>(
+      `/api/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}`
+    ),
+  saveSnapshot: (project: MovieProject, label: string) =>
+    reqJson<{ snapshot: SnapshotMeta | null }>(`/api/projects/${encodeURIComponent(project.id)}/snapshots`, {
+      method: 'POST',
+      body: JSON.stringify({ project, label }),
+    }),
   generateCaptions: (project: MovieProject, rawText?: string) =>
     reqJson<{ captions: PlatformCaptions }>('/api/ai/captions', {
       method: 'POST',

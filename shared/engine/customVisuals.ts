@@ -1,5 +1,6 @@
 import type {
   ArtStyle,
+  BackgroundVariant,
   CharacterCustomLayer,
   CustomBackgroundSpec,
   VectorDrawOp,
@@ -14,6 +15,18 @@ import {
   getFontString,
   mulberry32,
 } from './styleUtils.js';
+
+/** Làm sáng/tối một màu #rrggbb theo phần trăm (âm = tối hơn) */
+function shade(hex: string, pct: number): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const f = (c: number) => Math.max(0, Math.min(255, Math.round(c + (pct / 100) * (pct > 0 ? 255 - c : c))));
+  const r = f((n >> 16) & 255);
+  const g = f((n >> 8) & 255);
+  const b = f(n & 255);
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+}
 
 function animOffsets(
   op: VectorDrawOp,
@@ -274,6 +287,229 @@ function drawMotif(
       ctx.fill();
       break;
     }
+    case 'fort': {
+      // Đồn lũy: hàng rào cọc nhọn + chòi canh ở giữa (y = chân đồn)
+      const stakes = Math.max(6, Math.min(16, count * 4));
+      const sw = mw / stakes;
+      for (let i = 0; i < stakes; i++) {
+        const sx = x - mw / 2 + i * sw;
+        const sh = mh * (0.42 + ((i * 37) % 7) * 0.012);
+        ctx.beginPath();
+        ctx.moveTo(sx, y);
+        ctx.lineTo(sx, y - sh);
+        ctx.lineTo(sx + sw / 2, y - sh - sw * 0.7);
+        ctx.lineTo(sx + sw, y - sh);
+        ctx.lineTo(sx + sw, y);
+        ctx.closePath();
+        ctx.fillStyle = i % 2 ? color : shade(color, -14);
+        ctx.fill();
+        ctx.strokeStyle = cfg.strokeColor;
+        ctx.lineWidth = lw * 0.8;
+        ctx.stroke();
+      }
+      // Chòi canh
+      const tw = mw * 0.18;
+      drawStyledRect(ctx, x - tw * 0.08, y - mh * 0.98, tw * 0.16, mh * 0.98, '#57351a', artStyle, 1.5, 1);
+      drawStyledRect(ctx, x - tw * 0.5, y - mh * 0.98, tw, mh * 0.2, color, artStyle, 2, 2);
+      ctx.beginPath();
+      ctx.moveTo(x - tw * 0.65, y - mh * 0.98);
+      ctx.lineTo(x, y - mh * 1.18);
+      ctx.lineTo(x + tw * 0.65, y - mh * 0.98);
+      ctx.closePath();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+    case 'war_flag': {
+      // Cờ trận phấp phới trên cán dài (y = chân cán)
+      const n = Math.max(1, Math.min(5, count));
+      for (let k = 0; k < n; k++) {
+        const fx = x + (k - (n - 1) / 2) * mw * 0.9;
+        const poleH = mh * (1 - (k % 2) * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(fx, y);
+        ctx.lineTo(fx, y - poleH);
+        ctx.strokeStyle = '#3f2a14';
+        ctx.lineWidth = Math.max(2, lw * 1.2);
+        ctx.stroke();
+        const fw = mw * 0.75;
+        const fh = poleH * 0.32;
+        const top = y - poleH;
+        ctx.beginPath();
+        ctx.moveTo(fx, top);
+        for (let i = 0; i <= 8; i++) {
+          const px = fx + (i / 8) * fw;
+          ctx.lineTo(px, top + Math.sin(t * 5 + i * 0.9 + k) * fh * 0.1 * (i / 8));
+        }
+        for (let i = 8; i >= 0; i--) {
+          const px = fx + (i / 8) * fw;
+          ctx.lineTo(px, top + fh + Math.sin(t * 5 + i * 0.9 + k) * fh * 0.1 * (i / 8));
+        }
+        ctx.closePath();
+        ctx.fillStyle = k % 2 ? accent : color;
+        ctx.fill();
+        ctx.strokeStyle = cfg.strokeColor;
+        ctx.lineWidth = lw * 0.8;
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'tent': {
+      // Lều trại quân (y = chân lều), count = số lều
+      const n = Math.max(1, Math.min(5, count));
+      for (let k = 0; k < n; k++) {
+        const s = 1 - k * 0.14;
+        const tx = x + (k - (n - 1) / 2) * mw * 0.7;
+        const tw = mw * 0.62 * s;
+        const th = mh * s;
+        ctx.beginPath();
+        ctx.moveTo(tx - tw / 2, y);
+        ctx.lineTo(tx, y - th);
+        ctx.lineTo(tx + tw / 2, y);
+        ctx.closePath();
+        ctx.fillStyle = k % 2 ? shade(color, -12) : color;
+        ctx.fill();
+        ctx.strokeStyle = cfg.strokeColor;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(tx - tw * 0.12, y);
+        ctx.lineTo(tx, y - th * 0.55);
+        ctx.lineTo(tx + tw * 0.12, y);
+        ctx.closePath();
+        ctx.fillStyle = '#1c1917';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(tx, y - th);
+        ctx.lineTo(tx, y - th * 1.22);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(tx, y - th * 1.22);
+        ctx.lineTo(tx + tw * 0.2, y - th * 1.16 + Math.sin(t * 5 + k) * 2);
+        ctx.lineTo(tx, y - th * 1.1);
+        ctx.fillStyle = accent;
+        ctx.fill();
+      }
+      break;
+    }
+    case 'city_gate': {
+      // Cổng thành: tường + cửa vòm + lầu mái cong (y = chân cổng)
+      drawStyledRect(ctx, x - mw / 2, y - mh * 0.62, mw, mh * 0.62, color, artStyle, 2.5, 2);
+      // Lỗ châu mai
+      const merlons = 7;
+      for (let i = 0; i < merlons; i++) {
+        const mx = x - mw / 2 + (i + 0.15) * (mw / merlons);
+        drawStyledRect(ctx, mx, y - mh * 0.7, (mw / merlons) * 0.6, mh * 0.08, color, artStyle, 1.6, 1);
+      }
+      // Cửa vòm
+      ctx.beginPath();
+      ctx.moveTo(x - mw * 0.13, y);
+      ctx.lineTo(x - mw * 0.13, y - mh * 0.3);
+      ctx.arc(x, y - mh * 0.3, mw * 0.13, Math.PI, 0);
+      ctx.lineTo(x + mw * 0.13, y);
+      ctx.closePath();
+      ctx.fillStyle = '#1c1917';
+      ctx.fill();
+      // Lầu
+      drawStyledRect(ctx, x - mw * 0.26, y - mh * 0.86, mw * 0.52, mh * 0.16, shade(color, 10), artStyle, 2, 2);
+      ctx.beginPath();
+      ctx.moveTo(x - mw * 0.36, y - mh * 0.86);
+      ctx.quadraticCurveTo(x, y - mh * 1.08, x + mw * 0.36, y - mh * 0.86);
+      ctx.lineTo(x + mw * 0.3, y - mh * 0.8);
+      ctx.lineTo(x - mw * 0.3, y - mh * 0.8);
+      ctx.closePath();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = cfg.strokeColor;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+      break;
+    }
+    case 'smoke_column': {
+      // Cột khói bốc cao, uốn theo gió (y = chân khói)
+      const puffs = 9;
+      ctx.save();
+      for (let i = 0; i < puffs; i++) {
+        const k = i / (puffs - 1);
+        const rise = (k + t * 0.05) % 1;
+        const px = x + Math.sin(rise * 3 + t * 0.6) * mw * 0.18 + rise * mw * 0.35;
+        const py = y - rise * mh;
+        const r = mw * (0.12 + rise * 0.3);
+        ctx.globalAlpha = 0.5 * (1 - rise * 0.75);
+        ctx.fillStyle = i % 2 ? color : shade(color, 18);
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
+    case 'bamboo': {
+      // Bụi tre: nhiều thân có đốt, lá ngả theo gió (y = gốc)
+      const stems = Math.max(3, Math.min(9, count * 2));
+      const rng = mulberry32(Math.round(x * 13 + y * 7));
+      for (let i = 0; i < stems; i++) {
+        const bx = x - mw / 2 + (i + 0.5) * (mw / stems) + (rng() - 0.5) * mw * 0.05;
+        const bh = mh * (0.7 + rng() * 0.3);
+        const lean = (rng() - 0.5) * mw * 0.25 + Math.sin(t * 1.3 + i) * mw * 0.015;
+        ctx.beginPath();
+        ctx.moveTo(bx, y);
+        ctx.quadraticCurveTo(bx + lean * 0.3, y - bh * 0.5, bx + lean, y - bh);
+        ctx.strokeStyle = i % 2 ? color : shade(color, -15);
+        ctx.lineWidth = Math.max(2, mw * 0.025);
+        ctx.stroke();
+        // Đốt tre
+        for (let j = 1; j < 5; j++) {
+          const jy = y - (bh * j) / 5;
+          const jx = bx + lean * Math.pow(j / 5, 2);
+          ctx.beginPath();
+          ctx.moveTo(jx - mw * 0.016, jy);
+          ctx.lineTo(jx + mw * 0.016, jy);
+          ctx.strokeStyle = shade(color, -30);
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        // Chùm lá
+        ctx.fillStyle = accent;
+        for (let l = 0; l < 4; l++) {
+          const lx = bx + lean + (l - 1.5) * mw * 0.03;
+          const ly = y - bh + l * mh * 0.03;
+          ctx.beginPath();
+          ctx.ellipse(lx, ly, mw * 0.05, mh * 0.012, -0.5 + l * 0.35 + Math.sin(t * 2 + i) * 0.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      break;
+    }
+    case 'bridge': {
+      // Cầu vòm gỗ/đá bắc qua (y = mặt nước)
+      ctx.beginPath();
+      ctx.moveTo(x - mw / 2, y);
+      ctx.quadraticCurveTo(x, y - mh * 1.4, x + mw / 2, y);
+      ctx.lineTo(x + mw / 2, y - mh * 0.12);
+      ctx.quadraticCurveTo(x, y - mh * 1.55, x - mw / 2, y - mh * 0.12);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = cfg.strokeColor;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+      // Lan can
+      const posts = 7;
+      for (let i = 0; i <= posts; i++) {
+        const k = i / posts;
+        const px = x - mw / 2 + k * mw;
+        const py = y - mh * 0.12 - Math.sin(k * Math.PI) * mh * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px, py - mh * 0.22);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+      break;
+    }
     case 'ship': {
       const bob = Math.sin(t * 2 + x) * h * 0.008;
       ctx.save();
@@ -433,6 +669,147 @@ function drawVectorOp(
   ctx.restore();
 }
 
+function hexToRgb(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return '148, 163, 184';
+  const n = parseInt(m[1], 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
+
+/** Chất liệu mặt đất: nét lặp có hạt giống cố định (không nhấp nháy giữa các khung hình) */
+function drawGroundDetail(
+  ctx: CanvasCtx2D,
+  kind: NonNullable<CustomBackgroundSpec['groundDetail']>,
+  groundTop: string,
+  hy: number,
+  w: number,
+  h: number,
+  t: number
+): void {
+  if (kind === 'none') return;
+  const rng = mulberry32(4242);
+  const gh = h - hy;
+  ctx.save();
+  if (kind === 'grass' || kind === 'dirt' || kind === 'sand' || kind === 'snow') {
+    const col = kind === 'grass' ? shade(groundTop, 18) : kind === 'snow' ? '#ffffff' : shade(groundTop, -18);
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = Math.max(1, h * 0.002);
+    const n = kind === 'grass' ? 90 : 60;
+    for (let i = 0; i < n; i++) {
+      const depth = Math.pow(rng(), 1.6); // dày hơn ở gần
+      const y = hy + depth * gh;
+      const x = rng() * w;
+      const s = (0.4 + depth) * h * 0.012;
+      ctx.globalAlpha = 0.25 + depth * 0.35;
+      if (kind === 'grass') {
+        const sway = Math.sin(t * 1.5 + x * 0.01) * s * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - s * 0.3 + sway, y - s);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + s * 0.35 + sway, y - s * 0.85);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(x, y, s * 0.6, s * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (kind === 'stone' || kind === 'tile_floor' || kind === 'wood_floor') {
+    // Đường lát phối cảnh: các hàng ngang dày dần về phía gần + đường hội tụ về giữa
+    ctx.strokeStyle = shade(groundTop, -28);
+    ctx.lineWidth = Math.max(1, h * 0.0018);
+    ctx.globalAlpha = 0.45;
+    const rows = kind === 'wood_floor' ? 9 : 7;
+    for (let r = 1; r <= rows; r++) {
+      const y = hy + Math.pow(r / rows, 1.7) * gh;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    if (kind !== 'wood_floor') {
+      const cols = 10;
+      for (let c = -cols; c <= cols; c++) {
+        ctx.beginPath();
+        ctx.moveTo(w / 2 + c * w * 0.06, hy);
+        ctx.lineTo(w / 2 + c * w * 0.22, h);
+        ctx.stroke();
+      }
+    } else {
+      for (let i = 0; i < 26; i++) {
+        const y = hy + Math.pow(rng(), 1.3) * gh;
+        const x = rng() * w;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + gh * 0.08);
+        ctx.stroke();
+      }
+    }
+  } else if (kind === 'water') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = Math.max(1, h * 0.002);
+    for (let i = 0; i < 34; i++) {
+      const depth = rng();
+      const y = hy + depth * gh;
+      const len = (0.02 + depth * 0.05) * w;
+      const x = ((rng() * w + t * (10 + depth * 30)) % (w + len)) - len;
+      ctx.globalAlpha = 0.2 + depth * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + len, y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Biến thể bối cảnh theo địa điểm: vật mốc ở xa (motif) rồi phủ sắc màu.
+ * Vẽ sau bối cảnh gốc, trước lớp ngày/đêm & hiệu ứng không khí.
+ */
+export function drawBackgroundVariant(
+  ctx: CanvasCtx2D,
+  variant: BackgroundVariant | undefined,
+  w: number,
+  h: number,
+  t: number,
+  artStyle: ArtStyle
+): void {
+  if (!variant) return;
+  for (const op of (variant.landmarks ?? []).slice(0, 4)) {
+    if (op.op !== 'motif') continue;
+    drawVectorOp(ctx, op, w, h, t, artStyle);
+  }
+  const tint = variant.tint ?? 'none';
+  if (tint === 'none') return;
+  ctx.save();
+  const fillAll = (style: string | ReturnType<CanvasCtx2D['createLinearGradient']>) => {
+    ctx.fillStyle = style as any;
+    ctx.fillRect(0, 0, w, h);
+  };
+  if (tint === 'warm') fillAll('rgba(251, 146, 60, 0.11)');
+  else if (tint === 'cool') fillAll('rgba(56, 189, 248, 0.11)');
+  else if (tint === 'gold') fillAll('rgba(234, 179, 8, 0.11)');
+  else if (tint === 'mist') fillAll('rgba(226, 232, 240, 0.16)');
+  else if (tint === 'dusk') fillAll('rgba(76, 29, 149, 0.16)');
+  else if (tint === 'dawn') {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(244, 114, 182, 0.16)');
+    g.addColorStop(0.6, 'rgba(253, 224, 71, 0.08)');
+    g.addColorStop(1, 'rgba(253, 224, 71, 0)');
+    fillAll(g);
+  } else if (tint === 'ember') {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(69, 10, 10, 0.20)');
+    g.addColorStop(0.55, 'rgba(234, 88, 12, 0.10)');
+    g.addColorStop(1, 'rgba(234, 88, 12, 0.18)');
+    fillAll(g);
+  }
+  ctx.restore();
+}
+
 /**
  * Vẽ bối cảnh tùy chỉnh do AI thiết kế từ kịch bản (hoàn toàn bằng Canvas 2D vector, isomorphic).
  */
@@ -499,20 +876,34 @@ export function drawCustomBackground(
     }
   }
 
-  // 3. Mặt đất / sàn nhà
+  // 3. Lớp XA (núi, mây, thành xa…) vẽ trước mặt đất, rồi phủ sương chân trời → cảm giác chiều sâu
+  const ops = (spec.layers || []).slice(0, 40);
+  const depthOf = (op: VectorDrawOp) => op.depth ?? (op.motif === 'mountain_range' || op.motif === 'cloud' ? 'far' : 'mid');
+  for (const op of ops) if (depthOf(op) === 'far') drawVectorOp(ctx, op, width, height, timeSec, artStyle);
+  const haze = Math.max(0, Math.min(0.6, spec.haze ?? 0.22));
+  if (haze > 0) {
+    const hz = ctx.createLinearGradient(0, hy - height * 0.22, 0, hy + height * 0.04);
+    const base = hexToRgb(spec.skyBottom || '#93c5fd');
+    hz.addColorStop(0, `rgba(${base}, 0)`);
+    hz.addColorStop(0.75, `rgba(${base}, ${haze.toFixed(2)})`);
+    hz.addColorStop(1, `rgba(${base}, ${(haze * 0.6).toFixed(2)})`);
+    ctx.fillStyle = hz;
+    ctx.fillRect(0, hy - height * 0.22, width, height * 0.26);
+  }
+
+  // 4. Mặt đất / sàn nhà + chất liệu
   const gGrad = ctx.createLinearGradient(0, hy, 0, height);
   gGrad.addColorStop(0, spec.groundTop || '#334155');
   gGrad.addColorStop(1, spec.groundBottom || '#0f172a');
   ctx.fillStyle = gGrad;
   ctx.fillRect(0, hy, width, height - hy);
+  drawGroundDetail(ctx, spec.groundDetail ?? 'none', spec.groundTop || '#334155', hy, width, height, timeSec);
 
-  // 4. Các lớp vẽ vector của AI
-  const ops = (spec.layers || []).slice(0, 40);
-  for (const op of ops) {
-    drawVectorOp(ctx, op, width, height, timeSec, artStyle);
-  }
+  // 5. Lớp GIỮA rồi lớp GẦN (tiền cảnh)
+  for (const op of ops) if (depthOf(op) === 'mid') drawVectorOp(ctx, op, width, height, timeSec, artStyle);
+  for (const op of ops) if (depthOf(op) === 'near') drawVectorOp(ctx, op, width, height, timeSec, artStyle);
 
-  // 5. Lớp sắc ánh sáng tổng thể
+  // 6. Lớp sắc ánh sáng tổng thể
   if (spec.lighting === 'warm') {
     ctx.save();
     ctx.fillStyle = 'rgba(251, 146, 60, 0.08)';

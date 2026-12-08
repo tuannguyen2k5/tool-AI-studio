@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutGrid, Loader2, MapPin, Palette, RefreshCw, X } from 'lucide-react';
+import { LayoutGrid, Loader2, MapPin, Palette, RefreshCw, Undo2, X } from 'lucide-react';
 import type { LocationEntry, MovieProject } from '@shared/types';
 import { BACKGROUND_CATALOG } from '@shared/engine/backgrounds';
 import { getSceneBounds, renderMovieFrame } from '@shared/engine/renderFrame';
@@ -10,6 +10,7 @@ import {
   scoreBackgroundsForLocation,
   setLocationBackground,
 } from '@shared/director/locationBible';
+import { applyLocationVariants, describeVariant } from '@shared/director/locationVariant';
 import { useStudioStore } from '../../store/useStudioStore';
 import { useProjectImages } from '../../utils/imageCache';
 import { api } from '../../api/client';
@@ -26,7 +27,9 @@ const SOURCE: Record<LocationEntry['source'], string> = {
   user: 'bạn chọn',
 };
 
-const Thumb: React.FC<{ project: MovieProject; sceneId: string; version: string }> = ({ project, sceneId, version }) => {
+type ThumbMode = 'background' | 'stage';
+
+const Thumb: React.FC<{ project: MovieProject; sceneId: string; version: string; mode: ThumbMode }> = ({ project, sceneId, version, mode }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   const imageCache = useProjectImages(project);
   useEffect(() => {
@@ -36,10 +39,13 @@ const Thumb: React.FC<{ project: MovieProject; sceneId: string; version: string 
     const idx = project.scenes.findIndex((s) => s.id === sceneId);
     const b = getSceneBounds(project)[idx];
     if (!b) return;
-    const t = b.startSec + Math.min(3, (b.endSec - b.startSec) * 0.4);
-    renderMovieFrame(ctx as any, project, t, { width: c.width, height: c.height, interactive: false, imageCache });
+    // Qua hẳn hiệu ứng chuyển cảnh để không lẫn cảnh trước
+    const sc = project.scenes[idx];
+    const t = b.startSec + Math.min((sc.transitionDuration ?? 0.8) + 1.2, (b.endSec - b.startSec) * 0.5);
+    ctx.clearRect(0, 0, c.width, c.height);
+    renderMovieFrame(ctx as any, project, t, { width: c.width, height: c.height, interactive: false, imageCache, layers: mode });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, sceneId, imageCache]);
+  }, [version, sceneId, imageCache, mode]);
   const vertical = project.aspectRatio === '9:16';
   return (
     <canvas
@@ -54,6 +60,7 @@ const Thumb: React.FC<{ project: MovieProject; sceneId: string; version: string 
 export const StoryboardModal: React.FC = () => {
   const { project, mutateProject, showToast, setStoryboardModalOpen } = useStudioStore();
   const [busyKey, setBusyKey] = useState('');
+  const [mode, setMode] = useState<ThumbMode>('background');
   const groups = useMemo(() => groupScenesByLocation(project), [project]);
   const unlocated = project.scenes.filter((s) => s.id !== 'brand_outro' && !s.location?.trim());
   const version = `${project.updatedAt}-${project.scenes.map((s) => s.backgroundId).join(',')}`;
@@ -73,6 +80,7 @@ export const StoryboardModal: React.FC = () => {
     });
 
   const replan = () => {
+    api.saveSnapshot(project, 'Trước khi tự khớp lại bối cảnh').catch(() => null);
     const res = planLocations(project);
     mutateProject((d) => {
       d.scenes = res.project.scenes;
@@ -105,6 +113,8 @@ export const StoryboardModal: React.FC = () => {
     });
 
   const customBgs = Object.values(project.customBackgrounds ?? {});
+  const bgName = (id: string) =>
+    BACKGROUND_CATALOG.find((b) => b.id === id)?.name ?? project.customBackgrounds?.[id]?.name ?? id;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
@@ -119,6 +129,23 @@ export const StoryboardModal: React.FC = () => {
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <div className="flex rounded-lg border border-slate-700 overflow-hidden" role="group" aria-label="Kiểu ảnh xem trước">
+              {(
+                [
+                  ['background', 'Bối cảnh'],
+                  ['stage', 'Khung hình'],
+                ] as const
+              ).map(([m, label]) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  aria-pressed={mode === m}
+                  className={`px-2.5 py-1.5 cursor-pointer ${mode === m ? 'bg-sky-500/20 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <button onClick={replan} className="ui-btn ui-btn-secondary text-xs px-3" title="Khớp lại theo tên địa điểm (giữ các lựa chọn của bạn)">
               <RefreshCw className="w-4 h-4" /> Tự khớp lại
             </button>
@@ -146,7 +173,7 @@ export const StoryboardModal: React.FC = () => {
             const mixed = new Set(g.scenes.map((s) => s.backgroundId)).size > 1;
             return (
               <div key={g.key} className="rounded-xl border border-slate-800 bg-[#0d1117] p-3 flex gap-3">
-                <Thumb project={project} sceneId={g.scenes[0].id} version={version} />
+                <Thumb project={project} sceneId={g.scenes[0].id} version={version} mode={mode} />
                 <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-sm text-white flex items-center gap-1.5">
@@ -162,6 +189,22 @@ export const StoryboardModal: React.FC = () => {
                   <div className="text-slate-400 truncate">
                     {g.scenes.length} trường đoạn: {g.scenes.map((s) => s.title).join(' · ')}
                   </div>
+                  {entry?.variant && (
+                    <label className="flex items-center gap-2 text-slate-300 cursor-pointer w-fit" title="Nơi này dùng chung bối cảnh vẽ sẵn với một địa điểm trước đó — máy thêm vật mốc & sắc màu để người xem thấy đã đổi nơi">
+                      <input
+                        type="checkbox"
+                        checked={!entry.variantOff}
+                        onChange={(e) =>
+                          mutateProject((d) => {
+                            const l = d.locations?.find((x) => x.key === g.key);
+                            if (l) l.variantOff = !e.target.checked;
+                            applyLocationVariants(d);
+                          })
+                        }
+                      />
+                      Biến thể để phân biệt nơi: <span className="text-sky-300">{describeVariant(entry.variant)}</span>
+                    </label>
+                  )}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <select value={current} onChange={(e) => choose(g.key, e.target.value)} className="ui-input text-xs py-1.5 max-w-[280px]">
                       {customBgs.length > 0 && (
@@ -197,6 +240,15 @@ export const StoryboardModal: React.FC = () => {
                         ))}
                       </optgroup>
                     </select>
+                    {entry?.originalBackgroundId && entry.originalBackgroundId !== current && (
+                      <button
+                        onClick={() => mutateProject((d) => setLocationBackground(d, g.key, entry.originalBackgroundId!, 'ai'))}
+                        className="ui-btn ui-btn-ghost text-xs px-2.5"
+                        title={`Về bối cảnh AI viết kịch bản chọn lúc đầu: ${bgName(entry.originalBackgroundId)}`}
+                      >
+                        <Undo2 className="w-4 h-4" /> Về bối cảnh gốc
+                      </button>
+                    )}
                     <button
                       onClick={() => draw(g.key)}
                       disabled={Boolean(busyKey)}
@@ -225,7 +277,7 @@ export const StoryboardModal: React.FC = () => {
                     className="ui-input text-xs py-1 flex-1"
                   />
                   <span className="text-slate-500 w-40 truncate">
-                    {BACKGROUND_CATALOG.find((b) => b.id === s.backgroundId)?.name ?? project.customBackgrounds?.[s.backgroundId]?.name ?? s.backgroundId}
+                    {bgName(s.backgroundId)}
                   </span>
                 </div>
               ))}

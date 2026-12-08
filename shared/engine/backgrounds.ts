@@ -1,4 +1,4 @@
-import type { ArtStyle, AtmosphereEffect, CustomBackgroundSpec, NicheId } from '../types.js';
+import type { ArtStyle, AtmosphereEffect, BackgroundVariant, CustomBackgroundSpec, NicheId } from '../types.js';
 import {
   ART_STYLE_CONFIGS,
   type CanvasCtx2D,
@@ -8,7 +8,7 @@ import {
   getFontString,
 } from './styleUtils.js';
 import { drawExtraBackground } from './backgroundsExtra.js';
-import { drawCustomBackground } from './customVisuals.js';
+import { drawBackgroundVariant, drawCustomBackground } from './customVisuals.js';
 
 export interface AtmosphereMeta {
   id: AtmosphereEffect;
@@ -24,6 +24,8 @@ export const ATMOSPHERE_CATALOG: AtmosphereMeta[] = [
   { id: 'sparkles', name: 'Hạt sáng lấp lánh' },
   { id: 'bokeh', name: 'Ánh đèn bokeh' },
   { id: 'data_rain', name: 'Hạt dữ liệu số' },
+  { id: 'smoke', name: 'Khói bay (trận mạc, cháy)' },
+  { id: 'embers', name: 'Tàn lửa & khói đỏ (khói lửa chiến trận)' },
 ];
 
 export interface BackgroundMeta {
@@ -89,7 +91,8 @@ export function drawBackground(
   timeOfDay: 'day' | 'sunset' | 'night',
   artStyle: ArtStyle,
   atmosphere: AtmosphereEffect = 'none',
-  customBackgrounds?: Record<string, CustomBackgroundSpec>
+  customBackgrounds?: Record<string, CustomBackgroundSpec>,
+  variant?: BackgroundVariant
 ): void {
   const skyColors = getSkyPalette(timeOfDay);
   const customSpec = customBackgrounds?.[bgId];
@@ -209,6 +212,9 @@ export function drawBackground(
       drawExplainerStage(ctx, width, height, timeSec, artStyle);
       break;
   }
+
+  // Biến thể theo địa điểm (vật mốc + sắc màu), chỉ cho bối cảnh vẽ sẵn
+  if (variant && !customSpec) drawBackgroundVariant(ctx, variant, width, height, timeSec, artStyle);
 
   // Universal ambient lighting tint for sunset/night across ALL scenes
   if (timeOfDay === 'night') {
@@ -1680,6 +1686,37 @@ function drawAtmosphereOverlay(
       ctx.beginPath();
       ctx.arc(bx, by, w * (0.025 + (i % 3) * 0.012), 0, Math.PI * 2);
       ctx.fill();
+    }
+  } else if (atmosphere === 'smoke' || atmosphere === 'embers') {
+    // Các dải khói trôi chậm sát chân trời, bên trên mờ dần
+    const tint = atmosphere === 'embers' ? '120, 53, 15' : '71, 85, 105';
+    for (let i = 0; i < 4; i++) {
+      const sx = ((i * 0.31 + t * 0.012 * (1 + i * 0.3)) % 1.3) * w - w * 0.15;
+      const sy = h * (0.3 + (i % 2) * 0.12) + Math.sin(t * 0.4 + i) * h * 0.02;
+      const r = w * (0.22 + (i % 3) * 0.06);
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+      g.addColorStop(0, `rgba(${tint}, 0.22)`);
+      g.addColorStop(1, `rgba(${tint}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+    }
+    if (atmosphere === 'embers') {
+      // Ánh lửa hắt từ dưới lên + tàn lửa bay lên
+      const glow = ctx.createLinearGradient(0, h, 0, h * 0.45);
+      glow.addColorStop(0, 'rgba(249, 115, 22, 0.20)');
+      glow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, h * 0.45, w, h * 0.55);
+      for (let i = 0; i < 26; i++) {
+        const life = (t * (0.18 + (i % 5) * 0.04) + i * 0.137) % 1;
+        const ex = w * ((i * 0.173) % 1) + Math.sin(t * 2 + i) * w * 0.02;
+        const ey = h * (1 - life * 0.85);
+        const a = (1 - life) * 0.85;
+        ctx.fillStyle = `rgba(${i % 3 === 0 ? '254, 215, 170' : '251, 146, 60'}, ${a.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 1.6 + (i % 3) * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   } else if (atmosphere === 'data_rain') {
     ctx.fillStyle = 'rgba(34, 211, 238, 0.32)';

@@ -55,6 +55,7 @@ const VALID_HAIRSTYLES: HairStyleId[] = [
 const VALID_MOTIFS: ScenicMotif[] = [
   'mountain_range', 'cloud', 'tree', 'building', 'pagoda', 'lantern', 'water',
   'archway', 'window', 'bookshelf', 'spotlight', 'grid_floor', 'fire_torch', 'ship',
+  'fort', 'war_flag', 'tent', 'city_gate', 'smoke_column', 'bamboo', 'bridge',
 ];
 const VALID_ANIMS: VectorAnim[] = ['none', 'float', 'sway', 'pulse', 'drift', 'flicker'];
 const VALID_ATMOSPHERES: AtmosphereEffect[] = ATMOSPHERE_CATALOG.map((a) => a.id);
@@ -152,7 +153,78 @@ function sanitizeVectorOp(raw: any): VectorDrawOp | null {
     accent: raw?.accent ? safeColor(raw.accent, '#f59e0b') : undefined,
     count: raw?.count !== undefined ? clampNum(raw.count, 1, 8, 3) : undefined,
     anim: VALID_ANIMS.includes(raw?.anim) ? raw.anim : 'none',
+    depth: ['far', 'mid', 'near'].includes(raw?.depth) ? raw.depth : undefined,
   };
+}
+
+const VALID_GROUND_DETAILS = ['grass', 'dirt', 'stone', 'water', 'sand', 'wood_floor', 'tile_floor', 'snow', 'none'] as const;
+
+/** Quy tắc vẽ bối cảnh: lớp chiều sâu, vùng diễn, khung bố cục mẫu */
+const BACKGROUND_ART_RULES = `QUY TẮC TỰ VẼ BỐI CẢNH (Canvas 2D vector, tọa độ chuẩn hóa 0..1, gốc trên-trái):
+- Mỗi bối cảnh là 1 object trong "backgrounds": "id" dạng "ai_bg_<slug>", "name" tiếng Việt ngắn, trời ("skyTop","skyMid","skyBottom"), "horizonY" (0.5..0.75), mặt đất ("groundTop","groundBottom"), "groundDetail": grass|dirt|stone|water|sand|wood_floor|tile_floor|snow, "haze" 0.15..0.4 (sương chân trời), "lighting": warm|cool|dramatic|neon|vintage|natural, "celestial" {"kind":"sun"|"moon"|"stars"|"none","x","y","radius","color"}.
+- "layers": 10–18 lớp. MỖI lớp có "depth": "far" (xa: núi, mây, thành/rừng xa — vẽ sau lớp sương nên tự mờ) | "mid" (vật mốc chính của địa điểm) | "near" (tiền cảnh: đá, cỏ, cột, rèm, cờ sát mép khung). Cần ≥3 far, ≥3 mid, ≥2 near.
+- Motif dựng sẵn (y = chân vật thể, w/h = kích thước): ${VALID_MOTIFS.join(', ')}. Nhận x, y, w, h, color, accent, count, anim (none|float|sway|pulse|drift|flicker). Ghép thêm "polygon"/"rect"/"ellipse" cho địa hình, cột, mái, đá.
+- VÙNG DIỄN x 0.3–0.7, y 0.45–0.95 là chỗ nhân vật đứng: để TRỐNG. Lớp near chỉ ở hai mép (x<0.22 hoặc x>0.78). Vật mốc mid đặt lệch một bên (x 0.08–0.3 hoặc 0.7–0.92) hoặc nằm thấp phía sau (đỉnh y<0.62).
+- PHỐI CẢNH MÀU: lớp xa nhạt, ngả theo màu trời gần chân trời; lớp gần đậm và bão hòa hơn. Màu đúng chất liệu thật (đất nâu, gỗ nâu đỏ, đá xám, lá xanh). Không tô núi tím/hồng trừ khi hoàng hôn. Trời gần chân trời và mặt đất phải khác độ sáng rõ.
+- Mặt trời/trăng đặt lệch (x<0.3 hoặc x>0.7), KHÔNG đặt sau đầu nhân vật. Không viết chữ lên bối cảnh (trừ biển hiệu thật của địa điểm).
+- KHUNG BỐ CỤC — chọn 1 khung hợp địa điểm:
+  (A) Ngoài trời rộng (gò, đồng, trận địa, đèo): horizonY 0.6–0.68; far = 2 dãy núi/đồi tông nhạt dần + mây; mid = công trình/đồn/lều ở một bên + cờ/cây bên kia; near = đá/cỏ/cờ ở 2 góc dưới.
+  (B) Bờ sông, bến, biển: horizonY 0.55–0.62; far = bờ bên kia/núi; mid = dải nước "water" sát chân trời + thuyền "ship" một bên; mặt đất là bờ (dirt/sand); near = lau sậy/cọc bến ở mép.
+  (C) Thành quách, phố, cổng: horizonY 0.62–0.7; far = mái nhà/tháp xa; mid = "city_gate" hoặc tường thành lệch một bên, "building"/"pagoda" bên kia; groundDetail "stone"; near = cột đèn/cờ ở mép.
+  (D) Nội thất (điện, phòng, lều, thư phòng): horizonY 0.55–0.62 là chân tường (trời = màu tường); far = hoa văn/tranh/cửa sổ trên tường; mid = cột "rect" hai bên, ngai/bàn/kệ phía sau thấp; groundDetail wood_floor/tile_floor; near = rèm hoặc cột sát mép.
+  (E) Rừng núi: far = 2–3 lớp "mountain_range" nhạt dần; mid = cây/tre "bamboo" hai bên, đường mòn "polygon"; near = lá/tre sát mép.
+- Vẽ ĐÚNG ĐỊA ĐIỂM ghi trong cảnh (địa hình, công trình, thời đại). Các cảnh cùng ĐỊA ĐIỂM dùng CHUNG một bối cảnh (cùng backgroundId), chỉ đổi timeOfDay/atmosphere khi thời gian đổi.`;
+
+/** Một bối cảnh mẫu đạt chuẩn (khung A) — AI bắt chước độ chi tiết, không chép nội dung */
+const BACKGROUND_EXAMPLE = `    {
+      "id": "ai_bg_go_dong_da",
+      "name": "Gò Đống Đa rạng sáng sau trận",
+      "skyTop": "#7c2d12", "skyMid": "#ea580c", "skyBottom": "#fdba74",
+      "horizonY": 0.66, "groundTop": "#8b5a2b", "groundBottom": "#3f2a14",
+      "groundDetail": "dirt", "haze": 0.3, "lighting": "dramatic",
+      "celestial": {"kind":"sun","x":0.76,"y":0.3,"radius":0.05,"color":"#fdba74"},
+      "layers": [
+        {"op":"motif","motif":"mountain_range","depth":"far","x":0.5,"y":0.6,"w":1.3,"h":0.22,"color":"#b07a5e","count":5},
+        {"op":"motif","motif":"mountain_range","depth":"far","x":0.3,"y":0.64,"w":0.9,"h":0.15,"color":"#8a5541","count":4},
+        {"op":"motif","motif":"cloud","depth":"far","x":0.22,"y":0.18,"w":0.22,"h":0.07,"color":"#fed7aa","anim":"drift"},
+        {"op":"motif","motif":"smoke_column","depth":"far","x":0.84,"y":0.63,"w":0.14,"h":0.45,"color":"#78716c","accent":"#a8a29e"},
+        {"op":"motif","motif":"fort","depth":"mid","x":0.17,"y":0.7,"w":0.3,"h":0.2,"color":"#78350f","accent":"#b45309","count":3},
+        {"op":"motif","motif":"tent","depth":"mid","x":0.76,"y":0.69,"w":0.16,"h":0.09,"color":"#a16207","accent":"#dc2626","count":2},
+        {"op":"motif","motif":"war_flag","depth":"mid","x":0.88,"y":0.72,"w":0.05,"h":0.26,"color":"#b91c1c","accent":"#facc15","count":2,"anim":"sway"},
+        {"op":"motif","motif":"fire_torch","depth":"mid","x":0.31,"y":0.7,"w":0.05,"h":0.1,"color":"#f97316","accent":"#fde047","anim":"flicker"},
+        {"op":"polygon","depth":"mid","points":[[0.32,0.7],[0.68,0.7],[0.62,0.74],[0.38,0.74]],"fill":"#7a4a26","alpha":0.6},
+        {"op":"polygon","depth":"near","points":[[0,1],[0,0.86],[0.07,0.83],[0.15,0.9],[0.2,1]],"fill":"#44261a"},
+        {"op":"polygon","depth":"near","points":[[1,1],[1,0.84],[0.92,0.82],[0.84,0.9],[0.8,1]],"fill":"#3b2416"},
+        {"op":"motif","motif":"war_flag","depth":"near","x":0.06,"y":0.98,"w":0.06,"h":0.42,"color":"#991b1b","accent":"#facc15","count":1,"anim":"sway"}
+      ]
+    }`;
+
+/**
+ * Prompt yêu cầu AI vẽ lại các bối cảnh bị chấm thấp: gửi kèm bản cũ + lỗi cụ thể, giữ nguyên id.
+ */
+export function buildBackgroundRevisionPrompt(
+  project: MovieProject,
+  items: { spec: CustomBackgroundSpec; issues: string[]; location?: string }[]
+): string {
+  const list = items
+    .map(
+      (it, i) =>
+        `### Bối cảnh ${i + 1}: id="${it.spec.id}" — "${it.spec.name}"${it.location ? ` (ĐỊA ĐIỂM: ${it.location})` : ''}
+LỖI CẦN SỬA:
+${it.issues.map((x) => `- ${x}`).join('\n')}
+BẢN CŨ:
+${JSON.stringify({ ...it.spec, layers: it.spec.layers })}`
+    )
+    .join('\n\n');
+  return `Bạn là Họa sĩ Vector 2D của phim hoạt hình "${project.title}" (kiểu vẽ ${project.artStyle}, khổ ${project.aspectRatio}). Các bối cảnh dưới đây bị chấm thấp. Hãy VẼ LẠI từng cái cho đẹp và đúng địa điểm hơn, sửa hết lỗi được liệt kê, GIỮ NGUYÊN "id".
+
+${BACKGROUND_ART_RULES}
+
+${list}
+
+TRẢ VỀ DUY NHẤT 1 OBJECT JSON THUẦN (không giải thích): {"backgrounds":[ ...các bối cảnh đã vẽ lại, cùng cấu trúc như ví dụ... ]}
+Ví dụ một bối cảnh đạt chuẩn:
+${BACKGROUND_EXAMPLE}`;
 }
 
 /**
@@ -205,12 +277,7 @@ QUY TẮC THIẾT KẾ NHÂN VẬT (nếu tạo/sửa nhân vật):
 - "voiceId": chọn trong vi-VN-NamMinhNeural (nam) | vi-VN-HoaiMyNeural (nữ) | en-US-AndrewNeural | en-US-AriaNeural
 - "customLayers": mảng tối đa 6 chi tiết vector phụ kiện đặc trưng (áo choàng, huy hiệu, vương miện phụ, túi, vũ khí, vầng sáng...) với anchor "back" | "body" | "head", tọa độ theo đơn vị chiều cao nhân vật u (gốc (0,0) ở chân, đầu quanh y=-0.78, vai y=-0.56).
 
-QUY TẮC TỰ VẼ BỐI CẢNH (declarative Canvas 2D vector, tọa độ chuẩn hóa 0..1):
-- Mỗi bối cảnh là 1 object trong "backgrounds" với "id" dạng "ai_bg_1", "ai_bg_2"..., "name" tiếng Việt ngắn gọn, bảng màu trời ("skyTop", "skyMid", "skyBottom"), đường chân trời "horizonY" (0.45..0.78), mặt đất ("groundTop", "groundBottom"), "lighting": "warm"|"cool"|"dramatic"|"neon"|"vintage"|"natural", "celestial": {"kind":"sun"|"moon"|"planet"|"stars"|"none","x":0.8,"y":0.2,"radius":0.06,"color":"#fde047"}.
-- "layers": 6–14 lớp vẽ từ xa tới gần kết hợp "op":"motif" và hình cơ bản ("rect", "circle", "ellipse", "polygon", "line", "arc", "text").
-- Các "motif" dựng sẵn đẹp mắt: ${VALID_MOTIFS.join(', ')}. Mỗi motif nhận x, y, w, h, color, accent, count, anim ("none"|"float"|"sway"|"pulse"|"drift"|"flicker").
-- Đảm bảo nền hài hòa và KHÔNG cùng màu chìm nhân vật ở khu vực đứng (y ~ 0.6..0.9). Mỗi cảnh nên có bối cảnh phù hợp diễn biến câu thoại!
-- Bối cảnh phải vẽ ĐÚNG ĐỊA ĐIỂM ghi trong cảnh (địa hình, công trình, thời đại). Các cảnh cùng ĐỊA ĐIỂM dùng CHUNG một bối cảnh (cùng backgroundId), chỉ đổi timeOfDay/atmosphere nếu thời gian đổi.
+${BACKGROUND_ART_RULES}
 
 TRẢ VỀ DUY NHẤT 1 OBJECT JSON THUẦN (không giải thích):
 {
@@ -241,23 +308,7 @@ TRẢ VỀ DUY NHẤT 1 OBJECT JSON THUẦN (không giải thích):
     }
   ],
   "backgrounds": [
-    {
-      "id": "ai_bg_1",
-      "name": "Tên bối cảnh tiếng Việt",
-      "skyTop": "#0f172a",
-      "skyMid": "#1e3a5f",
-      "skyBottom": "#38bdf8",
-      "horizonY": 0.68,
-      "groundTop": "#334155",
-      "groundBottom": "#0f172a",
-      "lighting": "warm",
-      "celestial": {"kind":"moon","x":0.82,"y":0.2,"radius":0.06,"color":"#fef08a"},
-      "layers": [
-        {"op":"motif","motif":"mountain_range","x":0.5,"y":0.55,"w":1.1,"h":0.3,"color":"#1e293b","count":4},
-        {"op":"motif","motif":"pagoda","x":0.22,"y":0.68,"w":0.22,"h":0.32,"color":"#7f1d1d","accent":"#f59e0b","count":3},
-        {"op":"motif","motif":"lantern","x":0.78,"y":0.25,"w":0.07,"h":0.12,"color":"#ef4444","accent":"#fde047","anim":"sway"}
-      ]
-    }
+${BACKGROUND_EXAMPLE}
   ],
   "sceneAssignments": [
     {"sceneId":"sc1","backgroundId":"ai_bg_1","timeOfDay":"night","atmosphere":"sparkles"}
@@ -356,12 +407,15 @@ export function parseVisualDesignReply(
           lighting: ['warm', 'cool', 'dramatic', 'neon', 'vintage', 'natural'].includes(b?.lighting)
             ? b.lighting
             : 'natural',
+          groundDetail: VALID_GROUND_DETAILS.includes(b?.groundDetail) ? b.groundDetail : undefined,
+          haze: b?.haze !== undefined ? clampNum(b.haze, 0, 0.6, 0.22) : undefined,
           celestial:
             celKind === 'none'
               ? { kind: 'none', x: 0.8, y: 0.2, radius: 0.05 }
               : {
                   kind: celKind,
-                  x: clampNum(b?.celestial?.x, 0.05, 0.95, 0.8),
+                  // Không để mặt trời/trăng ngay sau đầu nhân vật
+                  x: ((cx) => (cx > 0.33 && cx < 0.67 ? (cx < 0.5 ? 0.24 : 0.78) : cx))(clampNum(b?.celestial?.x, 0.05, 0.95, 0.8)),
                   y: clampNum(b?.celestial?.y, 0.05, 0.75, 0.2),
                   radius: clampNum(b?.celestial?.radius, 0.02, 0.22, 0.06),
                   color: safeColor(b?.celestial?.color, '#fde047'),

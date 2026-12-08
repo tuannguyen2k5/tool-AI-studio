@@ -24,6 +24,7 @@ import { parsePlatformCaptions } from '../../shared/utils/platformCaptions.js';
 import { repairAndValidateProjectJson } from '../../shared/utils/promptBuilder.js';
 import { saveProject } from '../utils/storage.js';
 import { directProject } from '../../shared/director/autoDirector.js';
+import { snapshotBeforeAi } from '../services/snapshotService.js';
 
 export const aiRouter = Router();
 
@@ -152,6 +153,7 @@ aiRouter.post('/polish-script', async (req, res) => {
   try {
     const { project, rawText } = req.body ?? {};
     if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    await snapshotBeforeAi(project, 'Trước khi AI biên tập lời kể');
     // rawText: chế độ miễn phí — dán JSON biên tập từ ChatGPT/Gemini/Claude
     const result =
       typeof rawText === 'string' && rawText.trim() ? applyScriptEdits(project, rawText) : await polishScriptWithAi(project);
@@ -165,6 +167,7 @@ aiRouter.post('/shot-plan', async (req, res) => {
   try {
     const { project, rawText } = req.body ?? {};
     if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    await snapshotBeforeAi(project, 'Trước khi AI lên kế hoạch góc máy');
     // rawText: chế độ miễn phí — dán JSON từ ChatGPT/Gemini/Claude
     const plan =
       typeof rawText === 'string' && rawText.trim()
@@ -181,6 +184,7 @@ aiRouter.post('/draw-locations', async (req, res) => {
   try {
     const { project, keys } = req.body ?? {};
     if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    await snapshotBeforeAi(project, 'Trước khi AI vẽ bối cảnh địa điểm');
     const result = await drawWeakLocationsWithAi(project, Array.isArray(keys) ? keys.map(String) : undefined);
     if (result.drawn === 0) return res.status(400).json({ error: 'AI chưa vẽ được bối cảnh cho địa điểm này — hãy thử lại.' });
     res.json(result);
@@ -198,6 +202,7 @@ aiRouter.post('/design-visuals', async (req, res) => {
       styleHint: typeof styleHint === 'string' ? styleHint.trim() : undefined,
       sceneIds: Array.isArray(sceneIds) ? sceneIds.map(String) : undefined,
     };
+    await snapshotBeforeAi(project, 'Trước khi AI vẽ hình (nhân vật/bối cảnh)');
 
     if (typeof rawText === 'string' && rawText.trim()) {
       const design = parseVisualDesignReply(rawText, project);

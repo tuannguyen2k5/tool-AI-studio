@@ -28,11 +28,13 @@ import { directProject } from '../../shared/director/autoDirector.js';
 import { buildShotPlanPrompt, chunkScenesForPlan, parseShotPlan } from '../../shared/director/aiShotPlan.js';
 import {
   applyVisualDesignToProject,
+  buildBackgroundRevisionPrompt,
   buildVisualDesignPrompt,
   parseVisualDesignReply,
   type VisualDesignOptions,
   type VisualDesignPayload,
 } from '../../shared/director/aiVisualDesigner.js';
+import { assessCustomBackground, BG_QUALITY_PASS } from '../../shared/director/backgroundQuality.js';
 import { BRAND_OUTRO_ID } from '../../shared/brand/brandKit.js';
 import {
   buildPlatformCaptionsPrompt,
@@ -515,7 +517,7 @@ export async function generateCharacterWithAi(description: string): Promise<Char
 /**
  * AI phân tích kịch bản để tự thiết kế nhân vật và tự vẽ bối cảnh vector riêng cho từng cảnh.
  */
-export async function designProjectVisualsWithAi(
+async function designProjectVisualsOnce(
   project: MovieProject,
   opts: VisualDesignOptions
 ): Promise<{
@@ -571,5 +573,59 @@ export async function designProjectVisualsWithAi(
       backgroundsCount: totalBgs,
       scenesUpdated: totalScenes,
     },
+  };
+}
+
+/**
+ * AI vẽ hình + tự chấm bối cảnh: bối cảnh mới dưới BG_QUALITY_PASS điểm được vẽ lại 1 lần kèm lỗi cụ thể,
+ * giữ bản có điểm cao hơn. Lỗi ở bước vẽ lại không làm hỏng kết quả đã có.
+ */
+export async function designProjectVisualsWithAi(
+  project: MovieProject,
+  opts: VisualDesignOptions
+): Promise<{
+  project: MovieProject;
+  design: VisualDesignPayload;
+  summary: { charactersCount: number; backgroundsCount: number; scenesUpdated: number };
+  quality?: { id: string; score: number; revised: boolean }[];
+}> {
+  const result = await designProjectVisualsOnce(project, opts);
+  if (opts.scope === 'characters') return result;
+  // Bối cảnh mới hoặc vừa được vẽ lại (cùng id nhưng nội dung khác)
+  const before = project.customBackgrounds ?? {};
+  const fresh = Object.values(result.project.customBackgrounds ?? {}).filter(
+    (b) => !before[b.id] || JSON.stringify(before[b.id]) !== JSON.stringify(b)
+  );
+  if (fresh.length === 0) return result;
+
+  const graded = fresh.map((spec) => ({ spec, ...assessCustomBackground(spec) }));
+  const weak = graded.filter((g) => g.score < BG_QUALITY_PASS).slice(0, 6);
+  const revisedIds = new Set<string>();
+  if (weak.length > 0) {
+    try {
+      const locOf = (id: string) => result.project.scenes.find((s) => s.backgroundId === id)?.location;
+      const prompt = buildBackgroundRevisionPrompt(
+        result.project,
+        weak.map((g) => ({ spec: g.spec, issues: g.issues, location: locOf(g.spec.id) }))
+      );
+      const res = await callLlm(prompt);
+      const parsed = parseVisualDesignReply(res.text, result.project);
+      for (const nb of parsed.backgrounds) {
+        const old = weak.find((g) => g.spec.id === nb.id);
+        if (!old) continue;
+        const q = assessCustomBackground(nb);
+        if (q.score > old.score) {
+          result.project.customBackgrounds![nb.id] = nb;
+          old.score = q.score;
+          revisedIds.add(nb.id);
+        }
+      }
+    } catch (err) {
+      console.warn('[ai] vẽ lại bối cảnh điểm thấp thất bại:', (err as Error).message);
+    }
+  }
+  return {
+    ...result,
+    quality: graded.map((g) => ({ id: g.spec.id, score: g.score, revised: revisedIds.has(g.spec.id) })),
   };
 }

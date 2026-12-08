@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   FolderOpen,
+  History,
   LayoutGrid,
   Clapperboard,
   Menu,
@@ -26,7 +27,7 @@ export function formatMMSS(sec: number): string {
 }
 
 const ProjectSwitcher: React.FC = () => {
-  const { project, projectsList, openProjectById, saveStatus, lastSavedText, setActiveTab } = useStudioStore(
+  const { project, projectsList, openProjectById, saveStatus, lastSavedText, setActiveTab, setHistoryModalOpen } = useStudioStore(
     useShallow((s) => ({
       project: s.project,
       projectsList: s.projectsList,
@@ -34,6 +35,7 @@ const ProjectSwitcher: React.FC = () => {
       saveStatus: s.saveStatus,
       lastSavedText: s.lastSavedText,
       setActiveTab: s.setActiveTab,
+      setHistoryModalOpen: s.setHistoryModalOpen,
     }))
   );
   const [open, setOpen] = useState(false);
@@ -132,6 +134,16 @@ const ProjectSwitcher: React.FC = () => {
               className="ui-btn ui-btn-ghost flex-1 text-xs"
             >
               <Plus className="w-3.5 h-3.5" /> Video mới
+            </button>
+            <button
+              onClick={() => {
+                setOpen(false);
+                setHistoryModalOpen(true);
+              }}
+              className="ui-btn ui-btn-ghost flex-1 text-xs"
+              title="Lịch sử phiên bản: các bản tự lưu trước mỗi thao tác AI — khôi phục khi cần"
+            >
+              <History className="w-3.5 h-3.5" /> Phiên bản
             </button>
           </div>
         </div>

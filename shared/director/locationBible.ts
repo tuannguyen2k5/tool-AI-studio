@@ -10,6 +10,7 @@ import type { LocationEntry, LocationMatchConfidence, MovieProject, NicheId, Sce
 import { BACKGROUND_CATALOG } from '../engine/backgrounds.js';
 import { BG_SEMANTIC_SIGNALS, getAllowedBackgroundPool, hasWholePhrase } from '../utils/backgroundDiversifier.js';
 import { normalizeLocation } from '../utils/location.js';
+import { applyLocationVariants } from './locationVariant.js';
 
 const BRAND_OUTRO_ID = 'brand_outro';
 
@@ -166,6 +167,13 @@ export function planLocations(input: MovieProject): LocationPlanResult {
         };
       }
     }
+    // Nhớ lựa chọn ban đầu của AI viết kịch bản (lần lập sổ đầu tiên), để có thể quay về
+    const firstPick = (() => {
+      const votes = new Map<string, number>();
+      for (const sc of g.scenes) votes.set(sc.backgroundId, (votes.get(sc.backgroundId) ?? 0) + 1);
+      return [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    })();
+    entry.originalBackgroundId = old?.originalBackgroundId ?? firstPick;
     for (const sc of g.scenes) {
       if (sc.backgroundId !== entry.backgroundId) {
         sc.backgroundId = entry.backgroundId;
@@ -176,6 +184,7 @@ export function planLocations(input: MovieProject): LocationPlanResult {
   }
 
   project.locations = locations;
+  applyLocationVariants(project);
   return { project, locations, changedScenes };
 }
 
@@ -189,13 +198,22 @@ export function setLocationBackground(
   const groups = groupScenesByLocation(project);
   const g = groups.find((x) => x.key === key);
   if (!g) return;
+  const before = g.scenes[0].backgroundId;
   for (const sc of g.scenes) sc.backgroundId = backgroundId;
   const custom = Boolean(project.customBackgrounds?.[backgroundId]);
   const list = project.locations ?? (project.locations = []);
   const existing = list.find((l) => l.key === key);
-  const entry: LocationEntry = { key, name: g.name, backgroundId, confidence: 'high', source: source ?? (custom ? 'custom' : 'user') };
+  const entry: LocationEntry = {
+    key,
+    name: g.name,
+    backgroundId,
+    confidence: 'high',
+    source: source ?? (custom ? 'custom' : 'user'),
+    originalBackgroundId: existing?.originalBackgroundId ?? before,
+  };
   if (existing) Object.assign(existing, entry);
   else list.push(entry);
+  applyLocationVariants(project);
 }
 
 /** Địa điểm khớp kém (nên để AI vẽ riêng hoặc người dùng chọn tay). */
