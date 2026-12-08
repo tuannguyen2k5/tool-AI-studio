@@ -145,6 +145,18 @@ describe('Hệ thống Tự động hóa Khép kín (shared/autopilot/closedLoop
     expect(strictGate.reasons.length).toBeGreaterThan(0);
     expect(DEFAULT_AUTOPILOT_CONFIG.intervalHours).toBe(24);
   });
+  it('Quality Gate giữ lại tập có điểm AI soát hình dưới ngưỡng', () => {
+    const proj: MovieProject = JSON.parse(JSON.stringify(DEMO_PROJECTS[0]));
+    proj.visualReview = { reviewedAt: new Date().toISOString(), overall: 4, summary: 'Hình rối', frames: [] };
+    const cfg = { minQualityScore: 0, requireZeroQaErrors: false };
+    const held = runClosedLoopQualityGate(proj, [], { ...cfg, minVisualScore: 6 });
+    expect(held.passed).toBe(false);
+    expect(held.reasons.some((r) => r.includes('soát hình'))).toBe(true);
+    expect(runClosedLoopQualityGate(proj, [], { ...cfg, minVisualScore: 0 }).passed).toBe(true);
+    proj.visualReview.overall = 8;
+    expect(runClosedLoopQualityGate(proj, [], { ...cfg, minVisualScore: 6 }).passed).toBe(true);
+    expect(DEFAULT_AUTOPILOT_CONFIG.enableVisualReview).toBe(true);
+  });
 });
 
 describe('Kiểm thử tích hợp Autopilot API & Webhook (/api/autopilot)', () => {

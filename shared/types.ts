@@ -879,6 +879,7 @@ export type AutopilotStage =
   | 'scripting'
   | 'visuals'
   | 'tts'
+  | 'visual_review'
   | 'qa_gate'
   | 'exporting'
   | 'shorts'
@@ -924,6 +925,10 @@ export interface AutopilotConfig {
   requireZeroQaErrors: boolean;
   /** Có chạy AI Fact-check kiểm chứng số liệu trước khi xuất bản không */
   enableFactCheck: boolean;
+  /** AI xem các khung hình chính, tự sửa lỗi hình (đạo cụ sai, chữ che mặt…) trước khi xuất */
+  enableVisualReview: boolean;
+  /** Điểm hình tối thiểu (0-10) do AI soát hình chấm; thấp hơn thì giữ lại chờ duyệt (0 = không chặn) */
+  minVisualScore: number;
   /** URL Webhook nhận gói xuất bản (hỗ trợ Discord Webhook hoặc n8n / Make / Zapier JSON) */
   webhookUrl?: string;
   /** Secret tùy chọn gửi kèm header X-Autopilot-Secret */
@@ -967,6 +972,10 @@ export interface AutopilotRunRecord {
   qaWarningCount?: number;
   varietyScore?: number;
   factCheckSummary?: string;
+  /** Tóm tắt bước AI soát hình */
+  visualReviewSummary?: string;
+  /** Điểm hình 0-10 của AI soát hình */
+  visualScore?: number;
   qualityReasons?: string[];
   mp4Url?: string;
   altMp4Url?: string;

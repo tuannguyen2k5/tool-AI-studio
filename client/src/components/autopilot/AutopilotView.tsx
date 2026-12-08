@@ -50,8 +50,8 @@ const LOOP_STAGES: Array<{ id: string; label: string; desc: string; matchStages:
   {
     id: 'gate',
     label: '4. Quality Gate',
-    desc: 'Fact-check, kiểm tra QA & độ đa dạng',
-    matchStages: ['qa_gate', 'needs_review'],
+    desc: 'Soát hình, Fact-check, QA & độ đa dạng',
+    matchStages: ['visual_review', 'qa_gate', 'needs_review'],
   },
   {
     id: 'deliver',
@@ -744,6 +744,29 @@ export const AutopilotView: React.FC = () => {
                   />
                   <span>Chạy AI Fact-check kiểm chứng số liệu</span>
                 </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.enableVisualReview}
+                    onChange={(e) => patchDraft('enableVisualReview', e.target.checked)}
+                    className="accent-emerald-500"
+                  />
+                  <span>AI soát hình & tự sửa trước khi xuất (cần model xem được ảnh)</span>
+                </label>
+                {draft.enableVisualReview && (
+                  <div className="flex items-center justify-between gap-2 pl-6">
+                    <span className="text-slate-400">Điểm hình tối thiểu (0 = không chặn)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      step={0.5}
+                      value={draft.minVisualScore}
+                      onChange={(e) => patchDraft('minVisualScore', Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
+                      className="w-16 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-center font-semibold"
+                    />
+                  </div>
+                )}
 
                 <label className="space-y-1 block pt-1">
                   <span className="text-slate-400 block">
@@ -833,6 +856,9 @@ export const AutopilotView: React.FC = () => {
                         </div>
                         {run.factCheckSummary && (
                           <div className="text-[11px] text-slate-400">{run.factCheckSummary}</div>
+                        )}
+                        {run.visualReviewSummary && (
+                          <div className="text-[11px] text-slate-400">{run.visualReviewSummary}</div>
                         )}
                         {run.qualityReasons && run.qualityReasons.length > 0 && (
                           <div className="text-[11px] text-amber-300">

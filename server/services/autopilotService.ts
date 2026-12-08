@@ -1,7 +1,7 @@
 /**
  * Dịch vụ Tự động hóa Khép kín (Closed-Loop Autopilot):
  * Học từ Analytics -> Tự lên ý tưởng & lịch đăng -> Viết kịch bản -> AI vẽ nhân vật/bối cảnh ->
- * Giọng đọc TTS -> Kiểm chứng Fact-check & Quality Gate -> Xuất MP4 (+ bản đối ứng + Shorts) ->
+ * Giọng đọc TTS -> AI soát hình & tự sửa -> Kiểm chứng Fact-check & Quality Gate -> Xuất MP4 (+ bản đối ứng + Shorts) ->
  * Đóng gói Publish Kit (.zip) -> Gửi Webhook (Discord / n8n / Make / Zapier) -> Tự dọn dẹp file cũ.
  */
 import fs from 'node:fs/promises';
@@ -45,11 +45,14 @@ import {
 import {
   callLlm,
   designProjectVisualsWithAi,
+  drawWeakLocationsWithAi,
   factCheckWithAi,
   generateFullMovieWithAi,
   generatePlatformCaptionsWithAi,
 } from './aiService.js';
 import { exportManager } from './exportService.js';
+import { reviewProjectVisualsWithAi } from './visualReviewService.js';
+import { applyVisualFixes } from '../../shared/review/visualReview.js';
 import { createPublishKitZip } from './publishKitService.js';
 import { synthesizeProjectTts } from './ttsService.js';
 
@@ -375,6 +378,8 @@ class AutopilotManager {
         qaErrorCount: run.qaErrorCount,
         qaWarningCount: run.qaWarningCount,
         factCheckSummary: run.factCheckSummary,
+        visualScore: run.visualScore,
+        visualReviewSummary: run.visualReviewSummary,
       },
       assets: {
         mp4Url: run.mp4Url,
@@ -730,6 +735,39 @@ class AutopilotManager {
         project = await synthesizeProjectTts(project, cfg.autoFitTtsDuration);
         project = autoFixProjectQa(project);
         await saveProject(project);
+      }
+      assertNotCancelled();
+
+      // 6a. AI soát hình: xem khung hình chính, tự sửa lỗi, vẽ lại bối cảnh sai nơi
+      if (cfg.enableVisualReview) {
+        await pushLog('visual_review', 'AI đang xem các khung hình chính để tìm lỗi hình...');
+        try {
+          const report = await reviewProjectVisualsWithAi(project);
+          project.visualReview = report;
+          const fixed = applyVisualFixes(project);
+          project = fixed.project;
+          let redrawn = 0;
+          if (fixed.redrawLocationKeys.length > 0 && cfg.enableAiVisuals) {
+            try {
+              const r = await drawWeakLocationsWithAi(project, fixed.redrawLocationKeys);
+              project = r.project;
+              redrawn = r.drawn;
+            } catch {
+              // Vẽ lại lỗi thì giữ bối cảnh cũ
+            }
+          }
+          const totalIssues = report.frames.reduce((a, f) => a + f.issues.length, 0);
+          run.visualScore = report.overall;
+          run.visualReviewSummary =
+            `Soát ${report.frames.length} khung: ${report.overall}/10, ${totalIssues} lỗi, tự sửa ${fixed.applied}` +
+            (redrawn ? `, vẽ lại ${redrawn} bối cảnh` : '') +
+            '.';
+          await saveProject(project);
+          await pushLog('visual_review', run.visualReviewSummary);
+        } catch (err: any) {
+          run.visualReviewSummary = `Soát hình không khả dụng (${err?.message}).`;
+          await pushLog('visual_review', run.visualReviewSummary);
+        }
       }
       assertNotCancelled();
 

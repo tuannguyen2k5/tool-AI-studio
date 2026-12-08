@@ -41,6 +41,8 @@ export const DEFAULT_AUTOPILOT_CONFIG: AutopilotConfig = {
   minQualityScore: 65,
   requireZeroQaErrors: true,
   enableFactCheck: true,
+  enableVisualReview: true,
+  minVisualScore: 6,
   webhookUrl: '',
   webhookSecret: '',
   maxVideosPerCycle: 1,
@@ -284,7 +286,7 @@ export interface ClosedLoopQualityResult {
 export function runClosedLoopQualityGate(
   project: MovieProject,
   otherProjects: MovieProject[],
-  config: Pick<AutopilotConfig, 'minQualityScore' | 'requireZeroQaErrors'>,
+  config: Pick<AutopilotConfig, 'minQualityScore' | 'requireZeroQaErrors'> & Partial<Pick<AutopilotConfig, 'minVisualScore'>>,
   factCheckReport?: FactCheckReport
 ): ClosedLoopQualityResult {
   const effectiveProject: MovieProject = factCheckReport
@@ -324,7 +326,16 @@ export function runClosedLoopQualityGate(
     reasons.push(`Độ đa dạng so với các tập cũ thấp (${varietyScore}/100), dễ trùng motif kênh.`);
   }
 
+  // Điểm hình của AI soát hình (sau khi đã tự sửa): quá thấp thì giữ lại cho người duyệt
+  const visualScore = effectiveProject.visualReview?.overall;
+  const minVisual = config.minVisualScore ?? 0;
+  const visualFail = visualScore !== undefined && minVisual > 0 && visualScore < minVisual;
+  if (visualFail) {
+    reasons.push(`AI soát hình chấm ${visualScore}/10, thấp hơn ngưỡng ${minVisual}/10.`);
+  }
+
   const passed =
+    !visualFail &&
     qualityScore >= config.minQualityScore &&
     (!config.requireZeroQaErrors || qaErrorCount === 0) &&
     disputed.length === 0;
