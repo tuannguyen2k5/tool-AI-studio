@@ -3,6 +3,7 @@ import { pickNextDiverseBackground } from './backgroundDiversifier.js';
 import { factCheckQaIssues } from '../factcheck/factCheck.js';
 import { isSameLocation } from './location.js';
 import { groupScenesByLocation, weakLocations } from '../director/locationBible.js';
+import { visualReviewQaIssues } from '../review/visualReview.js';
 
 export function runProjectQa(project: MovieProject): QaIssue[] {
   const issues: QaIssue[] = [];
@@ -19,6 +20,26 @@ export function runProjectQa(project: MovieProject): QaIssue[] {
   }
 
   issues.push(...factCheckQaIssues(project));
+  issues.push(...visualReviewQaIssues(project));
+
+  // Ký tự Hán/Nhật/Hàn lẫn vào lời Việt (AI đôi khi viết "bất滅" thay vì "bất diệt") — hiện ô vuông & giọng đọc sai
+  if ((project.language ?? 'vi') === 'vi') {
+    const FOREIGN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+    for (const sc of project.scenes) {
+      const bad = [...sc.dialogues.map((d) => d.text), ...sc.texts.map((t) => t.text)].filter((t) => FOREIGN.test(t));
+      if (bad.length === 0) continue;
+      issues.push({
+        id: `qa-foreign-${sc.id}`,
+        severity: 'warning',
+        sceneId: sc.id,
+        sceneTitle: sc.title,
+        code: 'FOREIGN_CHARS',
+        message: `Có ký tự lạ (chữ Hán/Nhật/Hàn) trong lời hoặc chữ trên hình: “${bad[0].slice(0, 60)}${bad[0].length > 60 ? '…' : ''}”`,
+        suggestion: 'Sửa lại bằng chữ Việt — ký tự lạ hiện thành ô vuông và giọng đọc đọc sai.',
+        autoFixable: false,
+      });
+    }
+  }
 
   // Bối cảnh theo địa điểm: địa điểm chưa có bối cảnh hợp, hoặc 1 địa điểm mà mỗi trường đoạn một kiểu
   const locGroups = groupScenesByLocation(project);

@@ -25,6 +25,8 @@ import { repairAndValidateProjectJson } from '../../shared/utils/promptBuilder.j
 import { saveProject } from '../utils/storage.js';
 import { directProject } from '../../shared/director/autoDirector.js';
 import { snapshotBeforeAi } from '../services/snapshotService.js';
+import { renderContactSheets, reviewProjectVisualsWithAi } from '../services/visualReviewService.js';
+import { buildVisualReviewPrompt, parseVisualReview, pickReviewFrames } from '../../shared/review/visualReview.js';
 
 export const aiRouter = Router();
 
@@ -175,6 +177,34 @@ aiRouter.post('/shot-plan', async (req, res) => {
         : await generateShotPlanWithAi(project);
     const beats = Object.values(plan.scenes).reduce((a, h) => a + h.length, 0);
     res.json({ plan, beats });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/** AI soát hình: AI nhìn các khung hình chính và chỉ lỗi (rawText = chế độ dán miễn phí) */
+aiRouter.post('/visual-review', async (req, res) => {
+  try {
+    const { project, rawText } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    const report =
+      typeof rawText === 'string' && rawText.trim()
+        ? parseVisualReview(rawText, project, pickReviewFrames(project))
+        : await reviewProjectVisualsWithAi(project);
+    res.json({ report });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/** Chế độ miễn phí: ảnh ghép các khung (có nhãn F1…) + prompt để dán vào ChatGPT/Gemini/Claude */
+aiRouter.post('/visual-review/sheets', async (req, res) => {
+  try {
+    const { project } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    const picks = pickReviewFrames(project);
+    if (picks.length === 0) return res.status(400).json({ error: 'Phim chưa có cảnh nào để soát hình.' });
+    res.json({ prompt: buildVisualReviewPrompt(project, picks, 'sheet'), sheets: await renderContactSheets(project, picks), frames: picks.length });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }

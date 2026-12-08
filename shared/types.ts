@@ -449,6 +449,66 @@ export interface FactCheckReport {
   items: FactCheckItem[];
 }
 
+/** AI soát hình (GĐ4): AI nhìn các khung hình chính và chỉ lỗi hình */
+export type VisualIssueType =
+  | 'background_mismatch'
+  | 'character_mismatch'
+  | 'text_overlap'
+  | 'prop_mismatch'
+  | 'prop_overlap'
+  | 'cropped'
+  | 'empty_frame'
+  | 'cluttered'
+  | 'low_contrast'
+  | 'other';
+
+export type VisualFixAction =
+  | { action: 'move_text'; textId: string; y: number }
+  | { action: 'remove_text'; textId: string }
+  | { action: 'edit_text'; textId: string; text: string }
+  | { action: 'move_prop'; propId: string; x: number; y?: number }
+  | { action: 'remove_prop'; propId: string }
+  | { action: 'move_actor'; actorId: string; x: number }
+  | { action: 'set_emotion'; actorId: string; emotion: EmotionId }
+  | { action: 'widen_shot' }
+  | { action: 'change_background'; backgroundId: string }
+  | { action: 'redraw_background' }
+  | { action: 'set_time_of_day'; timeOfDay: 'day' | 'sunset' | 'night' }
+  | { action: 'set_atmosphere'; atmosphere: AtmosphereEffect };
+
+export interface VisualReviewIssue {
+  id: string;
+  type: VisualIssueType;
+  severity: 'high' | 'medium' | 'low';
+  detail: string;
+  fix?: VisualFixAction;
+  applied?: boolean;
+  dismissed?: boolean;
+}
+
+export interface VisualReviewFrame {
+  /** "F1", "F2"… */
+  ref: string;
+  sceneId: string;
+  /** Thời điểm trong cảnh (giây) */
+  localT: number;
+  label: string;
+  /** Dấu vân tay phần hình của cảnh lúc soát — khác đi nghĩa là cảnh đã sửa, kết quả cũ */
+  signature: string;
+  /** 1..10 */
+  score: number;
+  comment: string;
+  issues: VisualReviewIssue[];
+}
+
+export interface VisualReviewReport {
+  reviewedAt: string;
+  /** 1..10, trung bình các khung */
+  overall: number;
+  summary: string;
+  frames: VisualReviewFrame[];
+}
+
 export interface SourceCitation {
   title: string;
   url?: string;
@@ -541,6 +601,8 @@ export interface MovieProject {
   platformCaptions?: import('./utils/platformCaptions.js').PlatformCaptions;
   /** Kết quả kiểm chứng sự kiện gần nhất (shared/factcheck/factCheck.ts) */
   factCheck?: FactCheckReport;
+  /** Kết quả AI soát hình gần nhất */
+  visualReview?: VisualReviewReport;
   /** Bối cảnh vector do AI tự phân tích kịch bản và vẽ riêng cho phim */
   customBackgrounds?: Record<string, CustomBackgroundSpec>;
   /** Sổ địa điểm: mỗi địa điểm trong truyện dùng một bối cảnh (gán tự động hoặc người dùng chọn) */
@@ -571,7 +633,9 @@ export interface QaIssue {
     | 'FACT_DISPUTED'
     | 'VOICE_STALE'
     | 'LOCATION_WEAK_MATCH'
-    | 'LOCATION_INCONSISTENT';
+    | 'LOCATION_INCONSISTENT'
+    | 'VISUAL_ISSUE'
+    | 'FOREIGN_CHARS';
   message: string;
   suggestion: string;
   autoFixable: boolean;

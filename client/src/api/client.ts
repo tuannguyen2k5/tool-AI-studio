@@ -10,6 +10,7 @@ import type {
   ContentPlanItem,
   ExportJobState,
   FactCheckReport,
+  VisualReviewReport,
   MovieProject,
   WordTiming,
 } from '@shared/types';
@@ -113,6 +114,16 @@ export const api = {
     reqJson<{ plan: AiShotPlan; beats: number }>('/api/ai/shot-plan', {
       method: 'POST',
       body: JSON.stringify({ project, rawText }),
+    }),
+  visualReview: (project: MovieProject, rawText?: string) =>
+    reqJson<{ report: VisualReviewReport }>('/api/ai/visual-review', {
+      method: 'POST',
+      body: JSON.stringify({ project, rawText }),
+    }),
+  visualReviewSheets: (project: MovieProject) =>
+    reqJson<{ prompt: string; sheets: string[]; frames: number }>('/api/ai/visual-review/sheets', {
+      method: 'POST',
+      body: JSON.stringify({ project }),
     }),
   drawLocations: (project: MovieProject, keys: string[]) =>
     reqJson<{ project: MovieProject; drawn: number }>('/api/ai/draw-locations', {

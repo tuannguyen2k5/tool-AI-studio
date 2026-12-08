@@ -199,6 +199,46 @@ function extractKeyPhrase(sentence: string, type: BeatType, numberToken?: string
   return phrase.toUpperCase();
 }
 
+/**
+ * Phim lịch sử: đạo cụ hiện đại / ẩn dụ đời nay (tên lửa "bứt phá", cúp "chiến thắng", chìa khóa "giải pháp"…)
+ * chỉ dùng khi câu nhắc ĐÚNG đồ vật đó; nếu không thì thay bằng đồ hợp thời đại hoặc bỏ.
+ * (AI soát hình phát hiện lỗi này trên phim Quang Trung.)
+ */
+const MODERN_PROP_LITERALS: Record<string, string[]> = {
+  ten_lua: ['tên lửa'],
+  dien_thoai: ['điện thoại'],
+  laptop: ['máy tính', 'laptop'],
+  chip_ai: [],
+  cup_vo_dich: ['chiếc cúp', 'cúp vàng', 'cúp vô địch'],
+  bong_den: ['bóng đèn'],
+  loa: ['cái loa', 'chiếc loa'],
+  lich: ['tờ lịch', 'cuốn lịch'],
+  dong_ho: ['đồng hồ'],
+  nao_bo: ['bộ não'],
+  chia_khoa: ['chìa khóa'],
+  can_cong_ly: ['cái cân', 'cán cân', 'quả cân'],
+  muc_tieu: ['tấm bia', 'bia bắn'],
+  bieu_do_duong: [],
+  kim_cuong: ['kim cương'],
+  ngoi_nha: [],
+};
+const HISTORY_SUBSTITUTE: Record<string, string | undefined> = {
+  cup_vo_dich: 'ngoi_sao',
+  ten_lua: 'mui_ten',
+  muc_tieu: 'mui_ten',
+  bong_den: 'dau_cham_than',
+  loa: 'chieu_chi',
+  dong_ho: 'dong_ho_cat',
+  laptop: 'sach_mo',
+  bieu_do_duong: 'mui_ten',
+};
+
+export function eraSafeProp(propId: string | undefined, niche: string, sentence: string): string | undefined {
+  if (!propId || niche !== 'history' || !(propId in MODERN_PROP_LITERALS)) return propId;
+  if (MODERN_PROP_LITERALS[propId].some((w) => hasWholePhrase(sentence, w))) return propId;
+  return HISTORY_SUBSTITUTE[propId];
+}
+
 export function findPropForText(text: string): string | undefined {
   // "AI" viết hoa mới là trí tuệ nhân tạo; "ai" thường trong tiếng Việt nghĩa là "người nào".
   if (/(^|[^\p{L}])AI([^\p{L}]|$)/u.test(text)) return 'chip_ai';

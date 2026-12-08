@@ -8,6 +8,7 @@ import {
   History,
   LayoutGrid,
   Clapperboard,
+  Eye,
   Menu,
   Palette,
   Plus,
@@ -220,7 +221,7 @@ const WorkflowSteps: React.FC = () => {
 };
 
 export const TopBar: React.FC = () => {
-  const { activeTab, setActiveTab, setExportModalOpen, setThumbnailModalOpen, setMobileNavOpen, setDirectorModalOpen, setShortsModalOpen, setAiArtModalOpen, setStoryboardModalOpen } =
+  const { activeTab, setActiveTab, setExportModalOpen, setThumbnailModalOpen, setMobileNavOpen, setDirectorModalOpen, setShortsModalOpen, setAiArtModalOpen, setStoryboardModalOpen, setVisualReviewModalOpen } =
     useStudioStore(
       useShallow((s) => ({
         activeTab: s.activeTab,
@@ -232,6 +233,7 @@ export const TopBar: React.FC = () => {
         setShortsModalOpen: s.setShortsModalOpen,
         setAiArtModalOpen: s.setAiArtModalOpen,
         setStoryboardModalOpen: s.setStoryboardModalOpen,
+        setVisualReviewModalOpen: s.setVisualReviewModalOpen,
       }))
     );
   const isProjectTab = PROJECT_TABS.includes(activeTab);
@@ -288,6 +290,15 @@ export const TopBar: React.FC = () => {
             >
               <Palette aria-hidden="true" className="w-4 h-4 text-sky-400" />
               <span className="hidden lg:inline">AI Vẽ Hình</span>
+            </button>
+            <button
+              onClick={() => setVisualReviewModalOpen(true)}
+              title="AI soát hình: AI xem các khung hình chính, chỉ lỗi (bối cảnh lệch, chữ che mặt, đạo cụ sai…) và tự sửa"
+              aria-label="Soát hình"
+              className="ui-btn ui-btn-secondary text-xs px-3"
+            >
+              <Eye aria-hidden="true" className="w-4 h-4 text-teal-400" />
+              <span className="hidden lg:inline">Soát hình</span>
             </button>
             <button
               onClick={() => setShortsModalOpen(true)}

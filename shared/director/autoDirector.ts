@@ -29,7 +29,7 @@ import { NICHE_PACKS } from '../niches/nichePacks.js';
 import { diversifyProjectBackgrounds } from '../utils/backgroundDiversifier.js';
 import { BRAND_OUTRO_ID } from '../brand/brandKit.js';
 import { applyShotPlanToAnalysis } from './aiShotPlan.js';
-import { analyzeScene, findPropForText, type Beat, type BeatType, type SceneAnalysis } from './scriptAnalyzer.js';
+import { analyzeScene, eraSafeProp, findPropForText, type Beat, type BeatType, type SceneAnalysis } from './scriptAnalyzer.js';
 
 export const DIRECTOR_PREFIX = 'dir_';
 
@@ -711,6 +711,8 @@ export function directProject(
         longest.propId = hinted;
       }
     }
+    // Đạo cụ hợp thời đại (phim lịch sử không có tên lửa, cúp, điện thoại…)
+    for (const b of a.beats) b.propId = eraSafeProp(b.propId, project.niche, b.text);
     return a;
   });
   const reports: DirectorSceneReport[] = [];

@@ -228,6 +228,106 @@ export async function callLlm(prompt: string, override?: Partial<AiSettings>): P
   return { text, sources: [] };
 }
 
+export interface LlmImage {
+  mime: 'image/jpeg' | 'image/png';
+  /** base64, không kèm tiền tố data: */
+  base64: string;
+}
+
+/**
+ * Gọi AI kèm ảnh (soát hình). Gemini / Claude / OpenAI-compatible đều nhận ảnh base64.
+ * Nhà cung cấp/model không nhìn được ảnh sẽ báo lỗi rõ ràng.
+ */
+export async function callLlmVision(prompt: string, images: LlmImage[], override?: Partial<AiSettings>): Promise<string> {
+  const settings = { ...(await getSettings()), ...override };
+  const provider = settings.activeProvider;
+  const noVision = (msg: string) =>
+    new Error(`Model AI đang chọn có thể không nhìn được ảnh (${msg}). Hãy chọn model có hỗ trợ ảnh (vd Gemini Flash, Claude, GPT-4o) hoặc dùng chế độ dán miễn phí.`);
+
+  if (provider === 'gemini') {
+    if (!settings.geminiApiKey) throw new Error('Chưa nhập Gemini API Key trong Cài đặt AI.');
+    const model = settings.geminiModel || 'gemini-3.5-flash-lite';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
+    const { resp, data } = await fetchWithRetry(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: prompt }, ...images.map((im) => ({ inline_data: { mime_type: im.mime, data: im.base64 } }))],
+          },
+        ],
+        generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
+      }),
+    });
+    if (!resp.ok) {
+      const msg = data?.error?.message || `Gemini API lỗi ${resp.status}`;
+      if (resp.status === 400 && /image|inline|modal/i.test(msg)) throw noVision(msg);
+      throw new Error(msg);
+    }
+    return data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') ?? '';
+  }
+
+  if (provider === 'claude') {
+    if (!settings.claudeApiKey) throw new Error('Chưa nhập Claude API Key trong Cài đặt AI.');
+    const { resp, data } = await fetchWithRetry('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': settings.claudeApiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: settings.claudeModel || 'claude-sonnet-4-20250514',
+        max_tokens: 8192,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              ...images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.base64 } })),
+              { type: 'text', text: prompt },
+            ],
+          },
+        ],
+      }),
+    });
+    if (!resp.ok) throw new Error(data?.error?.message || `Claude API lỗi ${resp.status}`);
+    return data?.content?.map((c: any) => c.text || '').join('') ?? '';
+  }
+
+  const baseUrl = (settings.openaiBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  if (!settings.openaiApiKey && !baseUrl.includes('localhost') && !baseUrl.includes('127.0.0.1')) {
+    throw new Error('Chưa nhập OpenAI API Key trong Cài đặt AI.');
+  }
+  const { resp, data } = await fetchWithRetry(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(settings.openaiApiKey ? { Authorization: `Bearer ${settings.openaiApiKey}` } : {}),
+    },
+    body: JSON.stringify({
+      model: settings.openaiModel || 'gpt-4o-mini',
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            ...images.map((im) => ({ type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.base64}` } })),
+          ],
+        },
+      ],
+      temperature: 0.3,
+    }),
+  });
+  if (!resp.ok) {
+    const msg = data?.error?.message || `OpenAI API lỗi ${resp.status}`;
+    if (resp.status === 400 && /image|vision|content/i.test(msg)) throw noVision(msg);
+    throw new Error(msg);
+  }
+  return data?.choices?.[0]?.message?.content ?? '';
+}
+
 export async function generateFullMovieWithAi(
   opts: ScriptPromptOptions,
   onProgress?: (step: string, percent: number) => void
