@@ -9,7 +9,8 @@
     "dev:client": "vite --config client/vite.config.ts",
     "build": "tsc --noEmit && vite build --config client/vite.config.ts",
     "start": "tsx server/index.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "guide": "node scripts/build-guide.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.70",

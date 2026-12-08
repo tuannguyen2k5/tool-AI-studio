@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run dev` — runs the Express API (`tsx watch server/index.ts`, port 3001) and the Vite client (port 5173, proxies `/api` and `/media` to 3001) together.
 - `npm run build` — `tsc --noEmit` type check over everything, then Vite build to `client/dist`.
 - `npm start` — production server on 3001; serves `client/dist` if it exists.
+- `npm run guide` — regenerates `docs/HUONG_DAN_VAN_HANH.html` (standalone, readable operations guide with TOC/search/checklist) from `docs/HUONG_DAN_VAN_HANH.md` via `scripts/build-guide.mjs`; run it after editing the guide.
 - `npm test` — Vitest (`tests/**/*.test.ts`, node environment).
 - Single test file: `npx vitest run tests/srt.test.ts`; single test by name: `npx vitest run -t "<name>"`.
 - End-to-end check (real TTS + full export through ffmpeg): `npx tsx scripts/verify-e2e.ts`. It writes scratch output to `$SCRATCH_DIR` (default: OS temp dir `xuong-hoat-hinh-e2e`).
