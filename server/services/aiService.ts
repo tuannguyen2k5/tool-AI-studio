@@ -44,7 +44,35 @@ import {
   type PlatformCaptions,
 } from '../../shared/utils/platformCaptions.js';
 
-const RETRY_DELAYS_MS = [1000, 2500];
+const RETRY_DELAYS_MS = [1500, 4000, 8000];
+
+/** Máy chủ AI quá tải tạm thời (khác hết hạn mức / sai khóa) */
+export function isOverloadedError(status: number, message = ''): boolean {
+  return status === 503 || status === 529 || /high demand|overloaded|UNAVAILABLE|try again later/i.test(message);
+}
+
+/** Model Gemini dự phòng, thử lần lượt khi model đang chọn quá tải */
+export const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash'];
+
+export function geminiModelChain(model: string): string[] {
+  // Gemma / model khác họ: không tự đổi sang model khác
+  if (!/^gemini-/i.test(model)) return [model];
+  return [model, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== model)];
+}
+
+/** Lỗi AI dễ hiểu bằng tiếng Việt */
+export function friendlyAiError(provider: string, status: number, message: string | undefined, triedModels?: string[]): Error {
+  if (isOverloadedError(status, message)) {
+    const tried =
+      triedModels && triedModels.length > 1
+        ? ` (đã thử lại và đổi qua ${triedModels.length} model: ${triedModels.join(', ')})`
+        : ' (đã tự thử lại vài lần)';
+    return new Error(
+      `Máy chủ ${provider} đang quá tải${tried}. Đây là lỗi tạm thời phía nhà cung cấp, không phải lỗi app hay khóa API: chờ vài phút rồi bấm lại, đổi nhà cung cấp trong Cài đặt AI, hoặc dùng chế độ 0đ (dán vào AI bản web).`
+    );
+  }
+  return new Error(message || `${provider} API lỗi ${status}`);
+}
 
 async function fetchWithRetry(
   url: string,
@@ -54,6 +82,7 @@ async function fetchWithRetry(
   const timeoutMs = opts.timeoutMs ?? 90_000;
   const retries = opts.retries ?? 2;
   let lastErr: unknown = null;
+  let lastResp: Response | undefined;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
@@ -61,6 +90,7 @@ async function fetchWithRetry(
         ...init,
         signal: AbortSignal.timeout(timeoutMs),
       });
+      lastResp = resp;
       const data = await resp.json().catch(() => ({}));
       if (resp.ok) return { resp, data };
 
@@ -75,7 +105,10 @@ async function fetchWithRetry(
         throw new Error(`Lỗi kết nối AI (hết thời gian hoặc mất mạng): ${msg}`);
       }
     }
-    const waitMs = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+    let waitMs = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+    // Máy chủ báo chờ bao lâu thì theo (tối đa 20 giây)
+    const ra = Number(lastResp?.headers.get('retry-after'));
+    if (Number.isFinite(ra) && ra > 0) waitMs = Math.min(20_000, Math.max(waitMs, ra * 1000));
     await new Promise((r) => setTimeout(r, waitMs));
   }
 
@@ -139,36 +172,44 @@ export async function callLlm(prompt: string, override?: Partial<AiSettings>): P
 
   if (provider === 'gemini') {
     if (!settings.geminiApiKey) throw new Error('Chưa nhập Gemini API Key trong Cài đặt AI.');
-    const model = settings.geminiModel || 'gemini-3.5-flash-lite';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
-    const isGemma = model.toLowerCase().startsWith('gemma');
-    const canUseSearch = Boolean(settings.geminiUseSearch) && !isGemma;
+    const tried: string[] = [];
+    let resp!: Response;
+    let data: any;
+    // Model đang chọn quá tải → tự thử model Gemini dự phòng kế tiếp
+    for (const model of geminiModelChain(settings.geminiModel || 'gemini-3.5-flash-lite')) {
+      tried.push(model);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
+      const isGemma = model.toLowerCase().startsWith('gemma');
+      const canUseSearch = Boolean(settings.geminiUseSearch) && !isGemma;
 
-    const sendGemini = async (withSearch: boolean) => {
-      const body: Record<string, unknown> = {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.7 },
+      const sendGemini = async (withSearch: boolean) => {
+        const body: Record<string, unknown> = {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.7 },
+        };
+        if (withSearch) {
+          body.tools = [{ google_search: {} }];
+        }
+        return fetchWithRetry(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
       };
-      if (withSearch) {
-        body.tools = [{ google_search: {} }];
-      }
-      const { resp, data } = await fetchWithRetry(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      return { resp, data };
-    };
 
-    let { resp, data } = await sendGemini(canUseSearch);
-    // Fallback without google_search if search grounding hits Free Tier quota (429) or unsupported tool (400)
-    if (!resp.ok && canUseSearch && (resp.status === 429 || resp.status === 400)) {
-      ({ resp, data } = await sendGemini(false));
+      ({ resp, data } = await sendGemini(canUseSearch));
+      // Fallback without google_search if search grounding hits Free Tier quota (429) or unsupported tool (400)
+      if (!resp.ok && canUseSearch && (resp.status === 429 || resp.status === 400)) {
+        ({ resp, data } = await sendGemini(false));
+      }
+      if (resp.ok || !isOverloadedError(resp.status, data?.error?.message)) break;
+      console.warn(`Gemini ${model} quá tải, thử model khác...`);
     }
 
     if (!resp.ok) {
-      throw new Error(data?.error?.message || `Gemini API lỗi ${resp.status}`);
+      throw friendlyAiError('Gemini', resp.status, data?.error?.message, tried);
     }
+    if (tried.length > 1) console.warn(`Gemini: đã dùng model dự phòng ${tried[tried.length - 1]}`);
     const text =
       data?.candidates?.[0]?.content?.parts
         ?.map((p: any) => p.text || '')
@@ -200,7 +241,7 @@ export async function callLlm(prompt: string, override?: Partial<AiSettings>): P
       }),
     });
     if (!resp.ok) {
-      throw new Error(data?.error?.message || `Claude API lỗi ${resp.status}`);
+      throw friendlyAiError('Claude', resp.status, data?.error?.message);
     }
     const text = data?.content?.map((c: any) => c.text || '').join('') ?? '';
     return { text, sources: [] };
@@ -224,7 +265,7 @@ export async function callLlm(prompt: string, override?: Partial<AiSettings>): P
     }),
   });
   if (!resp.ok) {
-    throw new Error(data?.error?.message || `OpenAI API lỗi ${resp.status}`);
+    throw friendlyAiError('OpenAI', resp.status, data?.error?.message);
   }
   const text = data?.choices?.[0]?.message?.content ?? '';
   return { text, sources: [] };
@@ -248,25 +289,31 @@ export async function callLlmVision(prompt: string, images: LlmImage[], override
 
   if (provider === 'gemini') {
     if (!settings.geminiApiKey) throw new Error('Chưa nhập Gemini API Key trong Cài đặt AI.');
-    const model = settings.geminiModel || 'gemini-3.5-flash-lite';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
-    const { resp, data } = await fetchWithRetry(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: prompt }, ...images.map((im) => ({ inline_data: { mime_type: im.mime, data: im.base64 } }))],
-          },
-        ],
-        generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
-      }),
-    });
+    const tried: string[] = [];
+    let resp!: Response;
+    let data: any;
+    for (const model of geminiModelChain(settings.geminiModel || 'gemini-3.5-flash-lite')) {
+      tried.push(model);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
+      ({ resp, data } = await fetchWithRetry(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: prompt }, ...images.map((im) => ({ inline_data: { mime_type: im.mime, data: im.base64 } }))],
+            },
+          ],
+          generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
+        }),
+      }));
+      if (resp.ok || !isOverloadedError(resp.status, data?.error?.message)) break;
+    }
     if (!resp.ok) {
       const msg = data?.error?.message || `Gemini API lỗi ${resp.status}`;
       if (resp.status === 400 && /image|inline|modal/i.test(msg)) throw noVision(msg);
-      throw new Error(msg);
+      throw friendlyAiError('Gemini', resp.status, msg, tried);
     }
     return data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') ?? '';
   }
@@ -294,7 +341,7 @@ export async function callLlmVision(prompt: string, images: LlmImage[], override
         ],
       }),
     });
-    if (!resp.ok) throw new Error(data?.error?.message || `Claude API lỗi ${resp.status}`);
+    if (!resp.ok) throw friendlyAiError('Claude', resp.status, data?.error?.message);
     return data?.content?.map((c: any) => c.text || '').join('') ?? '';
   }
 

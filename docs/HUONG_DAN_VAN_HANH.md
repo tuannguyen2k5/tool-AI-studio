@@ -196,7 +196,7 @@ Tập ở trạng thái **cần duyệt**: mở dự án đó, đọc lý do, s�
 ## 8. Xử lý sự cố
 
 - **Tạo giọng báo lỗi:** kiểm tra `python --version` và chạy lại `pip install edge-tts`. Edge đôi khi chặn tạm thời; chờ vài phút rồi tạo lại (các câu đã có giọng được giữ trong bộ nhớ đệm).
-- **AI báo "quá tải" / "high demand":** nhà cung cấp đang bận. Thử lại sau ít phút hoặc đổi model trong Cài đặt AI.
+- **AI báo "quá tải" / "high demand":** máy chủ của nhà cung cấp đang bận (lỗi tạm thời, không phải lỗi app hay khóa API). App đã tự thử lại vài lần, và với Gemini còn tự đổi sang model dự phòng (gemini-3.5-flash-lite, gemini-flash-lite-latest, gemini-3.5-flash). Nếu vẫn báo lỗi: chờ vài phút rồi bấm lại, đổi nhà cung cấp trong Cài đặt AI, hoặc dùng chế độ 0đ (chép lệnh sang AI bản web).
 - **Soát hình báo "không nhìn được ảnh":** model đang chọn không hỗ trợ ảnh; đổi sang Gemini Flash, Claude hoặc GPT-4o, hoặc dùng chế độ dán miễn phí.
 - **Trang trống, không thấy dự án:** máy chủ vừa khởi động lại. Đợi vài giây rồi tải lại trang (`F5`). Dữ liệu không mất.
 - **Xuất video chậm:** chọn 720p, 24 FPS, hoặc bật Tự nhận GPU.
