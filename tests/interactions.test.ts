@@ -198,3 +198,25 @@ describe('kịch hóa đối đáp', () => {
     expect(dramatizedCount(removeDramatization(again.project))).toBe(0);
   });
 });
+
+describe('kịch hóa — chặn câu lặp & chữ chồng', () => {
+  it('câu đối đáp gần như lặp lại câu đã có thì bị loại', async () => {
+    const { echoesExisting } = await import('../shared/director/dramatize');
+    const ex = ['Ta thà làm quỷ nước Nam, chứ không thèm làm vương đất Bắc!'];
+    expect(echoesExisting('Ta thà làm quỷ nước Nam, không thèm làm vương!', ex)).toBe(true);
+    expect(echoesExisting('Bắt được hổ dữ, giữ lại làm gì?', ex)).toBe(false);
+  });
+
+  it('lời kịch hóa không sinh chữ nhấn / đạo cụ chồng lên phụ đề', () => {
+    const p = storyProject([
+      [
+        { text: 'Thoát Hoan cho gọi Trần Bình Trọng tới lều.' },
+        { who: 'thoat_hoan', to: 'tuong_quan', text: 'Tướng quân sa cơ rồi, sao không quy thuận?' },
+      ],
+    ]);
+    p.scenes[0].dialogues[1].dramatized = true;
+    const sc = directProject(p).project.scenes[0];
+    expect(sc.texts.some((t) => t.id === 'dir_text_s0_1')).toBe(false);
+    expect(sc.props.some((x) => x.id === 'dir_prop_s0_1')).toBe(false);
+  });
+});

@@ -17,6 +17,17 @@ const MAX_WORDS = 22;
 
 const wordCount = (t: string) => t.split(/\s+/).filter(Boolean).length;
 const numbersIn = (t: string) => (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/[.,]/g, ''));
+const wordsOf = (t: string) => t.toLowerCase().normalize('NFC').match(/[\p{L}\d]+/gu) ?? [];
+
+/** Lời đối đáp gần như lặp lại một câu đã có trong phim (vd nói trước câu nói nổi tiếng của cảnh sau) */
+export function echoesExisting(line: string, existing: string[]): boolean {
+  const w = wordsOf(line);
+  if (w.length === 0) return false;
+  return existing.some((e) => {
+    const set = new Set(wordsOf(e));
+    return w.length >= 5 ? w.filter((x) => set.has(x)).length / w.length >= 0.7 : w.every((x) => set.has(x));
+  });
+}
 
 export interface DramaLine {
   characterId: string;
@@ -187,12 +198,13 @@ export function applyDramatize(project: MovieProject, raw: string | DramaPlan): 
       continue;
     }
     const sceneNumbers = new Set(sentences.flatMap((s) => numbersIn(s.text)));
+    const existing = base.scenes.flatMap((s2) => s2.dialogues.filter((d) => !d.dramatized).flatMap((d) => splitSentences(d.text)));
     const good = ex.lines.filter((l) => {
       const ok =
         known.has(l.characterId) &&
         wordCount(l.text) <= MAX_WORDS &&
         numbersIn(l.text).every((n) => sceneNumbers.has(n)) &&
-        !sc.dialogues.some((d) => d.text.trim() === l.text);
+        !echoesExisting(l.text, existing);
       if (!ok) rejected++;
       return ok;
     });

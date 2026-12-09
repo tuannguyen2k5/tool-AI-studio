@@ -653,10 +653,13 @@ function directScene(
   const placedProps: PlacedVisual[] = [...userProps];
   let lastPropId = '';
   // Cảnh nhắc từ 2 năm trở lên → dùng dải mốc thời gian thay cho thẻ năm đơn
+  // Lời đối đáp kịch hóa đã có phụ đề + nhân vật diễn: không in chữ nhấn / đạo cụ minh họa chồng lên
+  const dramaIds = new Set(scene.dialogues.filter((d) => d.dramatized).map((d) => d.id));
+  const isDrama = (b: Beat) => dramaIds.has(b.dialogueId);
   const sceneYears = [...new Set(beats.map((b) => b.year).filter((y): y is number => typeof y === 'number'))].sort((a, b) => a - b);
   let timelineUsed = false;
   beats.forEach((b, i) => {
-    if (!b.propId) return;
+    if (!b.propId || isDrama(b)) return;
     if (b.propId === 'moc_nam' && sceneYears.length >= 2) {
       if (timelineUsed) return;
       b.propId = 'moc_thoi_gian';
@@ -708,7 +711,7 @@ function directScene(
   // Có kế hoạch AI: tin theo AI (câu AI bảo in chữ thì in, câu AI bảo không thì thôi)
   const rank = (b: Beat) => (b.aiText ? -1 : TEXT_PRIORITY.indexOf(b.type));
   const candidates = beats
-    .filter((b) => !b.noText && (b.aiText || TEXT_STYLE_BY_TYPE[b.type]))
+    .filter((b) => !b.noText && !isDrama(b) && (b.aiText || TEXT_STYLE_BY_TYPE[b.type]))
     .sort((a, b) => rank(a) - rank(b))
     // Trường đoạn dài: thêm 1 chữ nhấn mỗi ~20 giây — đủ nhấn ý chính mà không chen ngang mạch kể
     .slice(0, profile.maxTextsPerScene + Math.floor(dur / 20) + (beats.some((b) => b.fromAi) && dur < 20 ? 1 : 0));

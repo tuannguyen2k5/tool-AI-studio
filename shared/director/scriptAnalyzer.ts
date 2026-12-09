@@ -197,7 +197,7 @@ function extractKeyPhrase(sentence: string, type: BeatType, numberToken?: string
   const take = type === 'question' ? 7 : 5;
   let phrase = words.slice(0, take).join(' ');
   if (words.length > take) phrase += '…';
-  if (type === 'question' && !phrase.endsWith('?')) phrase = `${phrase.replace(/…$/, '')}?`;
+  if (type === 'question' && !phrase.endsWith('?')) phrase = `${phrase.replace(/[…,;:.\s]+$/, '')}?`;
   return phrase.toUpperCase();
 }
 
