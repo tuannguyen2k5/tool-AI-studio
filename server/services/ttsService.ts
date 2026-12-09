@@ -1,4 +1,5 @@
-import { distinctVoice } from '../../shared/director/storyCast.js';
+import { distinctVoice, findNarratorId } from '../../shared/director/storyCast.js';
+import { expressiveProsody } from '../../shared/audio/soundDesign.js';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -265,6 +266,7 @@ export async function synthesizeProjectTts(
   }
 
   const prepared: PreparedJob[] = [];
+  const narratorId = findNarratorId(cloned);
   for (let i = 0; i < jobs.length; i++) {
     const { sceneIdx, dlgIdx } = jobs[i];
     const dlg = cloned.scenes[sceneIdx].dialogues[dlgIdx];
@@ -283,9 +285,14 @@ export async function synthesizeProjectTts(
       dlg.voiceId || dlg.pitch !== undefined || !charDef
         ? { voiceId: baseVoiceId, rate: baseRate, pitch: basePitch }
         : distinctVoice(cloned, dlg.characterId, { voiceId: baseVoiceId, rate: baseRate, pitch: basePitch });
+    // Giọng diễn cảm theo tâm trạng cảnh (chỉ khi người dùng không tự đặt nhịp/cao độ cho câu)
+    const expr =
+      dlg.rate !== undefined || dlg.pitch !== undefined
+        ? { rateMul: 1, pitchAdd: 0 }
+        : expressiveProsody(cloned, sceneIdx, dlg, narratorId);
     const voiceId = tuned.voiceId;
-    const rate = tuned.rate;
-    const pitch = tuned.pitch;
+    const rate = Number(Math.max(0.75, Math.min(1.4, tuned.rate * expr.rateMul)).toFixed(3));
+    const pitch = tuned.pitch + expr.pitchAdd;
 
     const hashPrefix =
       provider === 'edge'

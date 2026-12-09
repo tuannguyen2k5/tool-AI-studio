@@ -1,4 +1,4 @@
-import type { BgmPreset, SfxId } from '../types.js';
+import type { AmbienceKind, BgmPreset, SfxId } from '../types.js';
 
 export const AUDIO_SAMPLE_RATE = 44100;
 
@@ -24,7 +24,20 @@ export const SFX_CATALOG: { id: SfxId; name: string }[] = [
   { id: 'ding', name: 'Ding (Ý tưởng sáng)' },
   { id: 'alert', name: 'Cảnh báo (!)' },
   { id: 'paper', name: 'Giấy sột soạt' },
+  { id: 'footsteps', name: 'Bước chân' },
+  { id: 'sword', name: 'Gươm chạm (keng)' },
+  { id: 'cheer', name: 'Đám đông reo hò' },
+  { id: 'boom', name: 'Tiếng nện trầm (bi tráng)' },
+  { id: 'sting', name: 'Hợp âm dồn (kịch tính)' },
+  { id: 'march', name: 'Trống hành quân' },
+  { id: 'gasp', name: 'Hít vào kinh ngạc' },
 ];
+
+/** Nhiễu trắng xác định (cùng i → cùng giá trị) để bản xem thử và bản xuất giống hệt nhau */
+function noiseAt(i: number, seed = 0): number {
+  const x = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+}
 
 export const VALID_BGM_PRESETS: BgmPreset[] = [
   'none',
@@ -197,15 +210,71 @@ export function synthesizeSfxSamples(
     ding: 0.45,
     alert: 0.3,
     paper: 0.24,
+    footsteps: 0.95,
+    sword: 0.7,
+    cheer: 1.8,
+    boom: 1.4,
+    sting: 1.1,
+    march: 1.0,
+    gasp: 0.55,
   };
   const len = Math.ceil(durations[sfx] * sampleRate);
   const out = new Float32Array(len);
 
+  // Bộ lọc thông thấp 1 cực cho các tiếng dùng nhiễu
+  let lp = 0;
+  let lp2 = 0;
   for (let i = 0; i < len; i++) {
     const t = i / sampleRate;
     const p = i / len;
     let v = 0;
-    if (sfx === 'pop') {
+    if (sfx === 'footsteps') {
+      // 3 bước: tiếng thịch trầm + sột soạt đất
+      const step = 0.3;
+      const k = Math.floor(t / step);
+      const lt = t - k * step;
+      lp += (noiseAt(i, 3) - lp) * 0.18;
+      const thump = Math.sin(2 * Math.PI * (70 + 40 * Math.exp(-lt * 40)) * lt) * Math.exp(-lt * 30);
+      v = k < 3 ? (thump * 0.55 + lp * Math.exp(-lt * 22) * 0.9) * (k === 1 ? 0.8 : 1) : 0;
+    } else if (sfx === 'sword') {
+      // Kim loại: các bội âm không hài hòa tắt dần + tiếng chạm ngắn
+      const partials = [1180, 1795, 2630, 3410, 4720];
+      for (let k = 0; k < partials.length; k++) v += Math.sin(2 * Math.PI * partials[k] * t) * Math.exp(-t * (5 + k * 2.5)) * (0.22 - k * 0.03);
+      v += noiseAt(i, 5) * Math.exp(-t * 90) * 0.5;
+    } else if (sfx === 'cheer') {
+      // Đám đông: nhiễu lọc dày + nhiều "giọng" hò dao động chậm
+      lp += (noiseAt(i, 7) - lp) * 0.08;
+      const env = Math.min(1, t / 0.25) * Math.min(1, (1.8 - t) / 0.7);
+      let voices = 0;
+      for (let k = 0; k < 6; k++) {
+        const f = 260 + k * 47 + 30 * Math.sin(t * (2.3 + k));
+        voices += Math.sin(2 * Math.PI * f * t + k) * (0.5 + 0.5 * Math.sin(t * (3.1 + k * 0.7) + k));
+      }
+      v = (lp * 1.6 + voices * 0.05) * env * 0.5;
+    } else if (sfx === 'boom') {
+      lp += (noiseAt(i, 9) - lp) * 0.02;
+      const f = 38 + 30 * Math.exp(-t * 6);
+      v = (Math.sin(2 * Math.PI * f * t) * 0.8 + lp * 2.2) * Math.exp(-t * 2.6) * 0.75;
+    } else if (sfx === 'sting') {
+      // Hợp âm thứ dồn mạnh (dàn dây) + nện trầm
+      const chord = [146.83, 174.61, 220.0, 293.66];
+      const env = Math.min(1, t / 0.02) * Math.exp(-t * 2.2);
+      for (const f of chord) v += Math.tanh(Math.sin(2 * Math.PI * f * t) * 2.2) * 0.12;
+      v = v * env + Math.sin(2 * Math.PI * (55 + 40 * Math.exp(-t * 9)) * t) * Math.exp(-t * 4) * 0.4;
+    } else if (sfx === 'march') {
+      // Trống trầm phách 1, trống con phách 2 & 2.5
+      const hit = (at: number, freq: number, dec: number) => {
+        const lt = t - at;
+        return lt >= 0 ? Math.sin(2 * Math.PI * freq * Math.exp(-lt * 8) * lt) * Math.exp(-lt * dec) : 0;
+      };
+      lp += (noiseAt(i, 11) - lp) * 0.5;
+      const snare = (at: number) => (t >= at ? lp * Math.exp(-(t - at) * 28) : 0);
+      v = hit(0, 95, 12) * 0.7 + snare(0.5) * 0.5 + snare(0.75) * 0.35 + hit(0.5, 180, 30) * 0.15;
+    } else if (sfx === 'gasp') {
+      lp += (noiseAt(i, 13) - lp) * 0.35;
+      lp2 += (lp - lp2) * 0.12;
+      v = (lp - lp2) * Math.sin(Math.min(1, p * 1.4) * Math.PI) * 0.9;
+    } else if (sfx === 'pop') {
       const freq = 260 + p * 520;
       v = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 28) * 0.55;
     } else if (sfx === 'coin') {
@@ -235,6 +304,127 @@ export function synthesizeSfxSamples(
   return out;
 }
 
+export const AMBIENCE_CATALOG: { id: AmbienceKind; name: string }[] = [
+  { id: 'fire', name: 'Lửa tí tách' },
+  { id: 'crowd', name: 'Đám đông xì xào' },
+  { id: 'battle', name: 'Chiến trận xa' },
+  { id: 'water', name: 'Sông nước' },
+  { id: 'night', name: 'Đêm (côn trùng)' },
+  { id: 'wind', name: 'Gió' },
+  { id: 'rain', name: 'Mưa' },
+];
+
+/** Tiếng nền lặp cho 1 đoạn: dùng chỉ số mẫu tuyệt đối để xem thử & xuất ra giống nhau */
+export function synthesizeAmbience(
+  kind: AmbienceKind,
+  durationSec: number,
+  sampleRate = AUDIO_SAMPLE_RATE,
+  offsetSec = 0
+): Float32Array {
+  const n = Math.max(1, Math.ceil(durationSec * sampleRate));
+  const out = new Float32Array(n);
+  const base = Math.floor(offsetSec * sampleRate);
+  let lp = 0;
+  let lp2 = 0;
+  for (let j = 0; j < n; j++) {
+    const i = base + j;
+    const t = i / sampleRate;
+    const w = noiseAt(i, 21);
+    let v = 0;
+    if (kind === 'fire') {
+      lp += (w - lp) * 0.03;
+      v = lp * 0.9;
+      // tiếng tí tách thưa
+      const slot = Math.floor(t * 9);
+      if (noiseAt(slot, 4) > 0.55) {
+        const lt = t - slot / 9;
+        v += noiseAt(i, 6) * Math.exp(-lt * 260) * 0.5;
+      }
+    } else if (kind === 'crowd' || kind === 'battle') {
+      lp += (w - lp) * 0.06;
+      lp2 += (lp - lp2) * 0.2;
+      const swell = 0.65 + 0.35 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1);
+      v = lp2 * 2.2 * swell;
+      if (kind === 'battle') {
+        // gươm khua & trống xa
+        const slot = Math.floor(t * 2.2);
+        const lt = t - slot / 2.2;
+        if (noiseAt(slot, 8) > 0.2) v += Math.sin(2 * Math.PI * (1400 + 600 * noiseAt(slot, 9)) * lt) * Math.exp(-lt * 14) * 0.12;
+        const beat = t % 0.9;
+        v += Math.sin(2 * Math.PI * 70 * beat) * Math.exp(-beat * 10) * 0.22;
+      }
+    } else if (kind === 'water') {
+      lp += (w - lp) * 0.05;
+      v = lp * (0.55 + 0.45 * Math.sin(t * 2 * Math.PI * 0.16)) * 1.3;
+    } else if (kind === 'wind') {
+      lp += (w - lp) * 0.015;
+      v = lp * (0.4 + 0.6 * Math.abs(Math.sin(t * 0.37) * Math.sin(t * 0.11 + 2))) * 2.6;
+    } else if (kind === 'rain') {
+      lp += (w - lp) * 0.55;
+      lp2 += (lp - lp2) * 0.05;
+      v = (lp - lp2) * 0.35;
+      const slot = Math.floor(t * 30);
+      if (noiseAt(slot, 12) > 0.75) v += Math.sin(2 * Math.PI * 2600 * (t - slot / 30)) * Math.exp(-(t - slot / 30) * 120) * 0.08;
+    } else {
+      // night: dế kêu theo cụm + nền rất nhỏ
+      lp += (w - lp) * 0.02;
+      const cyc = t % 1.3;
+      const chirp = cyc < 0.42 && Math.floor(cyc / 0.06) % 2 === 0 ? 1 : 0;
+      v = lp * 0.35 + Math.sin(2 * Math.PI * 4400 * t) * chirp * 0.05 * (0.6 + 0.4 * Math.sin(t * 0.5));
+    }
+    out[j] = Math.max(-0.8, Math.min(0.8, v * 0.5));
+  }
+  return out;
+}
+
+/** Một đoạn nhạc nền trong dòng thời gian (nhạc đổi theo tâm trạng trường đoạn) */
+export interface BgmSegment {
+  startSec: number;
+  endSec: number;
+  preset: BgmPreset;
+  /** Hệ số âm lượng của đoạn (cao trào to hơn, buồn nhỏ hơn) */
+  gain: number;
+}
+
+export interface AmbienceSpan {
+  startSec: number;
+  endSec: number;
+  kind: AmbienceKind;
+  gain: number;
+}
+
+export const BGM_CROSSFADE_SEC = 1.6;
+
+/** Ghép nhạc nền nhiều đoạn, chuyển đoạn bằng crossfade (mỗi đoạn có nhịp riêng của nó) */
+export function synthesizeBgmTimeline(
+  segments: BgmSegment[],
+  totalDurationSec: number,
+  sampleRate = AUDIO_SAMPLE_RATE
+): Float32Array {
+  const total = Math.max(1, Math.ceil(totalDurationSec * sampleRate));
+  const out = new Float32Array(total);
+  const fade = BGM_CROSSFADE_SEC;
+  segments.forEach((seg, k) => {
+    if (seg.preset === 'none' || seg.gain <= 0) return;
+    const hasPrev = k > 0;
+    const hasNext = k < segments.length - 1;
+    const a = Math.max(0, seg.startSec - (hasPrev ? fade / 2 : 0));
+    const b = Math.min(totalDurationSec, seg.endSec + (hasNext ? fade / 2 : 0));
+    if (b - a <= 0.05) return;
+    const buf = synthesizeBgmSamples(seg.preset, b - a, sampleRate);
+    const s0 = Math.floor(a * sampleRate);
+    const fadeN = Math.max(1, Math.floor(fade * sampleRate));
+    for (let j = 0; j < buf.length && s0 + j < total; j++) {
+      let g = seg.gain;
+      if (hasPrev && j < fadeN) g *= Math.sin(((j / fadeN) * Math.PI) / 2);
+      const fromEnd = buf.length - 1 - j;
+      if (hasNext && fromEnd < fadeN) g *= Math.sin(((fromEnd / fadeN) * Math.PI) / 2);
+      out[s0 + j] += buf[j] * g;
+    }
+  });
+  return out;
+}
+
 export interface DialogueMixTrack {
   startSec: number;
   samples: Float32Array;
@@ -243,6 +433,16 @@ export interface DialogueMixTrack {
 export interface SfxMixEvent {
   startSec: number;
   sfx: SfxId;
+  /** Âm lượng riêng (mặc định 1) */
+  gain?: number;
+  /** -1 (trái) … 1 (phải); không đặt = xen kẽ nhẹ */
+  pan?: number;
+}
+
+/** Phần thiết kế âm thanh theo cảm xúc truyền vào bộ trộn */
+export interface SoundDesignMix {
+  bgmSegments?: BgmSegment[];
+  ambience?: AmbienceSpan[];
 }
 
 /**
@@ -417,13 +617,16 @@ export function mixMasterAudioStereo(
   dialogues: DialogueMixTrack[],
   sfxEvents: SfxMixEvent[],
   sampleRate = AUDIO_SAMPLE_RATE,
-  customBgmSamples?: Float32Array
+  customBgmSamples?: Float32Array,
+  design?: SoundDesignMix
 ): { left: Float32Array; right: Float32Array } {
   const totalSamples = Math.max(1, Math.ceil(totalDurationSec * sampleRate));
   const bgmMono =
     customBgmSamples && customBgmSamples.length > 0
       ? buildLoopedCustomBgm(customBgmSamples, totalSamples, sampleRate)
-      : synthesizeBgmSamples(bgmPreset, totalDurationSec, sampleRate);
+      : design?.bgmSegments?.length && bgmPreset !== 'none'
+        ? synthesizeBgmTimeline(design.bgmSegments, totalDurationSec, sampleRate)
+        : synthesizeBgmSamples(bgmPreset, totalDurationSec, sampleRate);
 
   const left = new Float32Array(totalSamples);
   const right = new Float32Array(totalSamples);
@@ -438,6 +641,23 @@ export function mixMasterAudioStereo(
     const delayedIdx = i >= haasDelay ? i - haasDelay : 0;
     left[i] = bgmMono[i] * gain;
     right[i] = (bgmMono[i] * 0.65 + bgmMono[delayedIdx] * 0.35) * gain;
+  }
+
+  // Tiếng nền theo cảnh: nén nhẹ dưới giọng (không tắt hẳn để giữ không khí), mở/tắt dần 0.6s
+  for (const amb of design?.ambience ?? []) {
+    const dur = amb.endSec - amb.startSec;
+    if (dur <= 0.1 || amb.gain <= 0) continue;
+    const buf = synthesizeAmbience(amb.kind, dur, sampleRate, amb.startSec);
+    const s0 = Math.floor(amb.startSec * sampleRate);
+    const fadeN = Math.floor(0.6 * sampleRate);
+    for (let j = 0; j < buf.length && s0 + j < totalSamples; j++) {
+      const idx = s0 + j;
+      const edge = Math.min(1, j / fadeN, (buf.length - 1 - j) / fadeN);
+      const g = amb.gain * edge * (0.3 + 0.7 * duck[idx]);
+      const v = buf[j] * g;
+      left[idx] += v;
+      right[idx] += buf[Math.max(0, j - haasDelay)] * g;
+    }
   }
 
   // Lời thoại căn giữa 100% (rõ nét trên cả điện thoại và loa)
@@ -461,9 +681,10 @@ export function mixMasterAudioStereo(
       sfxBuf = synthesizeSfxSamples(ev.sfx, sampleRate);
       sfxCache.set(ev.sfx, sfxBuf);
     }
-    const pan = evIdx % 2 === 0 ? -0.18 : 0.18;
-    const lGain = 0.62 * (1 - Math.max(0, pan));
-    const rGain = 0.62 * (1 - Math.max(0, -pan));
+    const pan = ev.pan ?? (evIdx % 2 === 0 ? -0.18 : 0.18);
+    const g = 0.62 * (ev.gain ?? 1);
+    const lGain = g * (1 - Math.max(0, pan));
+    const rGain = g * (1 - Math.max(0, -pan));
     const startIdx = Math.max(0, Math.floor(ev.startSec * sampleRate));
     const maxCopy = Math.min(sfxBuf.length, totalSamples - startIdx);
     for (let i = 0; i < maxCopy; i++) {

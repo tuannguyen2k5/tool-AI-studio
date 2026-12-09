@@ -86,6 +86,12 @@ Vào **Studio dựng phim**.
 - Chọn đạo cụ, tick **Khung ảnh tư liệu** để đóng khung kiểu ảnh cũ có chú thích và dòng "Nguồn: …".
 - Trong **Xưởng nhân vật** chỉnh **phe trong truyện** (ta/địch), **tên gọi khác** (để Đạo diễn nhận ra trong lời kể, vd "vua Quang Trung, Nguyễn Huệ"), **độ tuổi** (trẻ em nhỏ hơn, người già lưng hơi còng), **màu quần** và **nét riêng trên mặt** (nếp nhăn, quầng mắt, râu lún phún, sẹo, tàn nhang, nốt ruồi).
 - Bảng phải còn có: nhạc nền (có thể tải nhạc MP3/WAV riêng), kiểu phụ đề (8 kiểu), chuyển cảnh mặc định, giọng người kể.
+- **Âm thanh theo cảm xúc** (bảng phải, dưới nhạc nền), 4 công tắc mặc định đều bật:
+  - **Nhạc đổi theo tâm trạng**: trận đánh nghe hào hùng, đoạn hy sinh chuyển sang piano buồn, đoạn bí ẩn nghe hồi hộp. Đoạn ngắn hơn 9 giây được gộp với đoạn bên cạnh, chỗ chuyển nhạc tan dần vào nhau.
+  - **Tiếng nền theo cảnh**: lửa tí tách, đám đông, chiến trận xa, sông nước, đêm côn trùng, gió, mưa. Máy tự nhận ra từ ánh sáng, quần chúng, nơi chốn và lời kể. Tiếng nền nhỏ hẳn dưới giọng.
+  - **Tiếng động theo hành động**: bước chân khi đi vào, gươm khi giơ kiếm, reo hò khi quần chúng ăn mừng, trống khi hành quân, tiếng nện trầm khi nhân vật gục xuống, hít vào khi hoảng hốt. Tiếng lệch trái/phải theo chỗ đứng.
+  - **Giọng kể diễn cảm**: đoạn buồn đọc chậm và trầm, đoạn hào hùng đọc nhanh và cao hơn chút. Trước câu nói đanh thép (có dấu "!") của nhân vật sẽ lặng lâu hơn. Phải **tạo lại giọng đọc** mới nghe thấy thay đổi.
+- Chọn cảnh, mục **Âm thanh trường đoạn** cho đổi tâm trạng nhạc (có cả *Lặng*, tức không nhạc) và bật/tắt từng tiếng nền. Bấm *tự nhận* để trả lại cho máy chọn.
 - Phím tắt xem ở mục 9.
 
 ### Bước 5: Soát lỗi

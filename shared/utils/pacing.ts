@@ -13,6 +13,8 @@ export const PACING = {
   sameSpeakerGap: 0.3,
   /** Nghỉ khi đổi người nói */
   speakerChangeGap: 0.5,
+  /** Lặng trước câu nói trực tiếp đanh thép (kết thúc bằng "!") của nhân vật khác */
+  dramaticGap: 0.8,
   /** Từ khi vào cảnh tới lúc bắt đầu nói */
   sceneLead: 0.22,
   /** Sau từ cuối tới hết cảnh */
@@ -47,7 +49,15 @@ export function paceScene(scene: Scene): boolean {
   let lastSpeechEnd = 0;
   for (const d of ordered) {
     const b = speechBounds(d);
-    if (prev) cursor = lastSpeechEnd + (prev.characterId === d.characterId ? PACING.sameSpeakerGap : PACING.speakerChangeGap);
+    if (prev) {
+      const gap =
+        prev.characterId === d.characterId
+          ? PACING.sameSpeakerGap
+          : /!\s*["”»]?\s*$/.test(d.text.trim())
+            ? PACING.dramaticGap
+            : PACING.speakerChangeGap;
+      cursor = lastSpeechEnd + gap;
+    }
     d.startTime = r2(Math.max(0, cursor - b.lead));
     d.duration = r2(b.len);
     lastSpeechEnd = d.startTime + b.len - b.tail;

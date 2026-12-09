@@ -55,7 +55,31 @@ export type SfxId =
   | 'drum'
   | 'ding'
   | 'alert'
-  | 'paper';
+  | 'paper'
+  | 'footsteps'
+  | 'sword'
+  | 'cheer'
+  | 'boom'
+  | 'sting'
+  | 'march'
+  | 'gasp';
+
+/** Tâm trạng nhạc của trường đoạn (GĐ6: nhạc đổi theo cảm xúc) */
+export type MusicMood = 'calm' | 'tense' | 'epic' | 'sad' | 'mystery' | 'joyful' | 'silence';
+
+/** Tiếng nền theo cảnh (lặp suốt cảnh, nhỏ dưới giọng) */
+export type AmbienceKind = 'fire' | 'crowd' | 'battle' | 'water' | 'night' | 'wind' | 'rain';
+
+export interface SoundDesignSettings {
+  /** Nhạc nền đổi theo tâm trạng từng trường đoạn (mặc định bật) */
+  adaptiveMusic?: boolean;
+  /** Tiếng động theo hành động nhân vật/quần chúng (mặc định bật) */
+  actionSfx?: boolean;
+  /** Tiếng nền theo cảnh: lửa, đám đông, sông nước, đêm… (mặc định bật) */
+  ambience?: boolean;
+  /** Giọng kể đổi nhịp/cao độ theo cảm xúc cảnh (mặc định bật) */
+  expressiveVoice?: boolean;
+}
 
 export type EmotionId =
   | 'neutral'
@@ -499,6 +523,10 @@ export interface Scene {
   darkness?: number;
   /** Nhân vật diễn trong trường đoạn (chế độ "Nhân vật tự diễn") — luôn có mặt cả cảnh */
   cast?: string[];
+  /** Tâm trạng nhạc người dùng chọn (không đặt = tự nhận theo lời kể) */
+  musicMood?: MusicMood;
+  /** Tiếng nền người dùng chọn ([] = tắt; không đặt = tự nhận) */
+  ambience?: AmbienceKind[];
 }
 
 export type LocationMatchConfidence = 'high' | 'medium' | 'low';
@@ -709,6 +737,8 @@ export interface MovieProject {
   customBgmName?: string;
   /** Tự thêm hiệu ứng âm thanh lướt khi chuyển cảnh */
   transitionSfx?: boolean;
+  /** Thiết kế âm thanh theo cảm xúc (GĐ6) */
+  soundDesign?: SoundDesignSettings;
   defaultTransition: TransitionType;
   language: 'vi' | 'en';
   narratorVoice: string;

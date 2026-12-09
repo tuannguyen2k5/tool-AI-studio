@@ -1,9 +1,11 @@
 import React from 'react';
-import { Drama, Lightbulb, Trash2, Users } from 'lucide-react';
+import { Drama, Lightbulb, Music2, Trash2, Users } from 'lucide-react';
+import { AMBIENCE_CATALOG } from '@shared/audio/proceduralAudio';
+import { detectSceneAmbience, detectSceneMusicMood, MUSIC_MOOD_LABELS } from '@shared/audio/soundDesign';
 import { findNarratorId, resolveStagingMode } from '@shared/director/storyCast';
 import { useShallow } from 'zustand/react/shallow';
 import { useStudioStore } from '../../store/useStudioStore';
-import type { AnimationId, CrowdGroup, EmotionId, HeldItemId, SceneLight, SceneLightKind } from '@shared/types';
+import type { AmbienceKind, AnimationId, CrowdGroup, MusicMood, EmotionId, HeldItemId, SceneLight, SceneLightKind } from '@shared/types';
 import { CHARACTER_PRESETS } from '@shared/engine/characters';
 import { LIGHT_KIND_LABELS } from '@shared/engine/lighting';
 import { HELD_ITEMS, HELD_ITEM_LABELS, LIGHT_KINDS } from '@shared/utils/stagingSchema';
@@ -60,8 +62,65 @@ export const SceneDressingPanel: React.FC = () => {
       else delete sc.cast;
     });
 
+  const autoMood = detectSceneMusicMood({ ...scene, musicMood: undefined }, idx);
+  const ambience = detectSceneAmbience(scene);
+  const toggleAmbience = (k: AmbienceKind) =>
+    mutateProject((d) => {
+      const sc = d.scenes[idx];
+      const cur = detectSceneAmbience(sc);
+      sc.ambience = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k].slice(-2);
+    });
+
   return (
     <div className="space-y-2 rounded-lg border border-slate-800 p-2">
+      <div className="space-y-1">
+        <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-300">
+          <Music2 className="w-3.5 h-3.5" /> Âm thanh trường đoạn
+        </span>
+        <select
+          className={inputCls}
+          value={scene.musicMood ?? ''}
+          onChange={(e) =>
+            mutateProject((d) => {
+              const sc = d.scenes[idx];
+              if (e.target.value) sc.musicMood = e.target.value as MusicMood;
+              else delete sc.musicMood;
+            })
+          }
+        >
+          <option value="">Nhạc tự nhận: {MUSIC_MOOD_LABELS[autoMood]}</option>
+          {(Object.keys(MUSIC_MOOD_LABELS) as MusicMood[]).map((m) => (
+            <option key={m} value={m}>
+              {MUSIC_MOOD_LABELS[m]}
+            </option>
+          ))}
+        </select>
+        <div className="flex flex-wrap gap-1 items-center">
+          {AMBIENCE_CATALOG.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => toggleAmbience(a.id)}
+              className={'px-1.5 py-0.5 rounded text-[10px] border ' + (ambience.includes(a.id) ? 'border-amber-400 text-amber-300 bg-amber-400/10' : 'border-slate-700 text-slate-400')}
+            >
+              {a.name}
+            </button>
+          ))}
+          {scene.ambience && (
+            <button
+              type="button"
+              className="text-[10px] text-slate-500 underline"
+              onClick={() =>
+                mutateProject((d) => {
+                  delete d.scenes[idx].ambience;
+                })
+              }
+            >
+              tự nhận
+            </button>
+          )}
+        </div>
+      </div>
       {storyMode && castable.length > 0 && (
         <div className="space-y-1">
           <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-300">

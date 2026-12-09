@@ -1,3 +1,4 @@
+import { buildSoundPlan } from '../../shared/audio/soundDesign.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -12,6 +13,7 @@ import {
   type DialogueMixTrack,
   encodeWavStereo,
   mixMasterAudioStereo,
+  type SoundDesignMix,
   type SfxMixEvent,
 } from '../../shared/audio/proceduralAudio.js';
 import {
@@ -477,6 +479,14 @@ class ExportManager {
       }
     }
 
+    // Thiết kế âm thanh theo cảm xúc: nhạc đổi theo trường đoạn, tiếng nền, tiếng động theo hành động
+    let design: SoundDesignMix | undefined;
+    if (includeAudio) {
+      const plan = buildSoundPlan(project);
+      for (const e of plan.sfx) sfxEvents.push({ startSec: e.startSec, sfx: e.sfx, gain: e.gain, pan: e.pan });
+      design = { bgmSegments: plan.bgmSegments, ambience: plan.ambience };
+    }
+
     const stereo = mixMasterAudioStereo(
       totalDuration,
       includeAudio ? project.bgm : 'none',
@@ -484,7 +494,8 @@ class ExportManager {
       dialogueTracks,
       sfxEvents,
       AUDIO_SAMPLE_RATE,
-      customBgmSamples
+      customBgmSamples,
+      design
     );
     await fs.writeFile(masterWavPath, encodeWavStereo(stereo.left, stereo.right, AUDIO_SAMPLE_RATE));
 

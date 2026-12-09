@@ -857,6 +857,27 @@ export const RightInspector: React.FC = () => {
                 />
                 <span>Tiếng lướt (whoosh) khi chuyển cảnh</span>
               </label>
+              {(
+                [
+                  ['adaptiveMusic', 'Nhạc đổi theo tâm trạng từng trường đoạn'],
+                  ['ambience', 'Tiếng nền theo cảnh (lửa, đám đông, sông nước…)'],
+                  ['actionSfx', 'Tiếng động theo hành động (bước chân, gươm, reo hò…)'],
+                  ['expressiveVoice', 'Giọng kể diễn cảm (cần tạo lại giọng đọc)'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={project.soundDesign?.[key] !== false}
+                    onChange={(e) =>
+                      mutateProject((d) => {
+                        d.soundDesign = { ...(d.soundDesign ?? {}), [key]: e.target.checked };
+                      })
+                    }
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
             </div>
 
             <div>
