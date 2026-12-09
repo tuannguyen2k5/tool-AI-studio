@@ -1,3 +1,4 @@
+import { applyDramatize, removeDramatization } from '../../shared/director/dramatize.js';
 import { Router } from 'express';
 import {
   designProjectVisualsWithAi,
@@ -9,6 +10,7 @@ import {
   generateShotPlanWithAi,
   factCheckWithAi,
   polishScriptWithAi,
+  dramatizeWithAi,
   drawWeakLocationsWithAi,
   unifyLocationBackgrounds,
 } from '../services/aiService.js';
@@ -161,6 +163,21 @@ aiRouter.post('/polish-script', async (req, res) => {
     // rawText: chế độ miễn phí — dán JSON biên tập từ ChatGPT/Gemini/Claude
     const result =
       typeof rawText === 'string' && rawText.trim() ? applyScriptEdits(project, rawText) : await polishScriptWithAi(project);
+    res.json(result);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/** Kịch hóa: chèn đối đáp giữa nhân vật (rawText = chế độ dán miễn phí; remove = gỡ lời kịch hóa) */
+aiRouter.post('/dramatize', async (req, res) => {
+  try {
+    const { project, rawText, remove } = req.body ?? {};
+    if (!project?.scenes) return res.status(400).json({ error: 'Thiếu dữ liệu phim.' });
+    if (remove) return res.json({ project: removeDramatization(project), lines: 0, exchanges: 0, rejected: 0, notes: [] });
+    await snapshotBeforeAi(project, 'Trước khi AI kịch hóa đối đáp');
+    const result =
+      typeof rawText === 'string' && rawText.trim() ? applyDramatize(project, rawText) : await dramatizeWithAi(project);
     res.json(result);
   } catch (err: any) {
     res.status(400).json({ error: err.message });

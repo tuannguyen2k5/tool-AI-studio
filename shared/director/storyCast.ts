@@ -203,7 +203,9 @@ export function planSceneCast(
   beats: Beat[],
   narratorId: string,
   carry: string[],
-  recent?: string
+  recent?: string,
+  /** Người có mặt ở cảnh liền trước (khác địa điểm vẫn tính) — để tìm người nghe cho câu nói trực tiếp */
+  prevMembers: string[] = []
 ): SceneCastPlan {
   const known = (id: string) => id !== narratorId && project.characters.some((c) => c.id === id);
   const sideOf = (id: string): CharacterSide => {
@@ -265,6 +267,15 @@ export function planSceneCast(
         const alt = [...cast, ...members].find((id) => sideOf(id) === want);
         if (alt) cast = [alt, ...cast.filter((x) => x !== alt)];
       }
+    }
+    // Câu nói trực tiếp phải có người nghe: người được nói tới, hoặc đối thủ vừa có mặt
+    if (speaker && cast.length === 1) {
+      const to = scene.dialogues.find((d) => d.id === b.dialogueId)?.toCharacterId;
+      const listener =
+        (to && known(to) ? to : undefined) ??
+        [...members, ...carry, ...prevMembers].find((id) => id !== speaker && known(id) && sideOf(id) !== sideOf(speaker)) ??
+        [...members, ...carry].find((id) => id !== speaker && known(id));
+      if (listener) cast = [speaker, listener];
     }
     for (const id of cast) add(id, b.start);
     cast = cast.filter((id) => members.includes(id) || busy.has(id));

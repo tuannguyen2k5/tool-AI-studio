@@ -75,6 +75,9 @@ const ANIMATIONS: { id: AnimationId; label: string }[] = [
   { id: 'raise', label: 'Giơ cao đồ vật' },
   { id: 'pull', label: 'Kéo' },
   { id: 'push', label: 'Đẩy' },
+  { id: 'kneel', label: 'Quỳ' },
+  { id: 'strike', label: 'Chém' },
+  { id: 'give', label: 'Trao đồ' },
 ];
 
 export const RightInspector: React.FC = () => {
@@ -602,6 +605,34 @@ export const RightInspector: React.FC = () => {
                 className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
               />
             </div>
+            {selectedDialogue.characterId !== 'narrator' && project.characters.length > 1 && (
+              <div>
+                <label className="text-[11px] text-slate-400">
+                  Nói với (người nghe quay sang){selectedDialogue.dramatized ? ' · lời kịch hóa' : ''}
+                </label>
+                <select
+                  value={selectedDialogue.toCharacterId ?? ''}
+                  onChange={(e) =>
+                    mutateProject((d) => {
+                      const x = d.scenes[selectedSceneIndex]?.dialogues.find((i) => i.id === selectedDialogue.id);
+                      if (!x) return;
+                      if (e.target.value) x.toCharacterId = e.target.value;
+                      else delete x.toCharacterId;
+                    })
+                  }
+                  className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
+                >
+                  <option value="">Tự chọn (người đứng gần nhất)</option>
+                  {project.characters
+                    .filter((c) => c.id !== selectedDialogue.characterId)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className="text-[11px] text-slate-400">Lời thoại</label>
               <textarea

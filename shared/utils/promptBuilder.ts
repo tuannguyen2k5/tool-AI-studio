@@ -40,6 +40,8 @@ export interface ScriptPromptOptions {
   drawWeakLocations?: boolean;
   /** Sau bản nháp, cho biên tập viên AI đọc lại & chuốt lời kể (thêm 1 lượt gọi AI). Mặc định bật. */
   editorPass?: boolean;
+  /** Phim kể chuyện: AI kịch hóa vài khoảnh khắc thành đối đáp giữa nhân vật (thêm 1 lượt gọi AI). Mặc định bật. */
+  dramatize?: boolean;
   /** Sau khi viết kịch bản xong, để AI tự thiết kế nhân vật & vẽ bối cảnh vector riêng cho phim */
   autoDesignVisuals?: boolean;
 }
@@ -325,7 +327,8 @@ Hãy trả lời rõ bằng tiếng Việt theo 4 phần:
 const STORY_CAST_HINT = `- NHÂN VẬT TỰ DIỄN (phim kể chuyện/lịch sử): người dẫn chủ yếu LỒNG TIẾNG; nhân vật trong truyện mới là người đứng trên sân khấu.
   • "characters" phải có MỌI nhân vật chính đang hành động trong truyện (cả phe địch), mỗi người: "presetId" (nhân vật mẫu gần nhất: ${CHARACTER_PRESETS.map((p) => p.id).join(', ')}), "side": "ally|enemy|neutral", "aliases": ["danh xưng + tên", "tên gọi khác"] để nhận ra họ trong lời kể.
   • "actors" của mỗi scene là nhân vật trong truyện có mặt ở trường đoạn đó (không đặt người dẫn, trừ cảnh mở đầu gây tò mò và cảnh kêu gọi cuối).
-  • Câu NÓI TRỰC TIẾP của nhân vật (lời thề, câu nói nổi tiếng, đối đáp) tách thành dialogue riêng với "characterId" của chính nhân vật đó — họ sẽ tự nói bằng giọng riêng.`;
+  • Câu NÓI TRỰC TIẾP của nhân vật (lời thề, câu nói nổi tiếng, đối đáp) tách thành dialogue riêng với "characterId" của chính nhân vật đó và "to": id người nghe — họ sẽ tự nói bằng giọng riêng, người nghe quay sang phản ứng.
+  • Đừng để cả phim chỉ một người kể: ở các khoảnh khắc đối mặt / ra lệnh / dụ hàng / bàn kế, cho nhân vật đối đáp 2–4 lượt ngắn (≤ 18 từ/lượt, đúng xưng hô thời đại, không thêm năm/con số mới).`;
 
 const DRESSING_HINT = `- Tùy chọn dàn cảnh trong mỗi scene (chỉ thêm khi lời kể thật sự nói tới):
   • "crowd": [{"characterId": "linh_tay_son", "count": 5, "x0": 0.45, "x1": 0.92, "y": 0.8, "animation": "pull", "emotions": ["determined","angry"], "holding": "spear", "ropeToX": 1.05}] — đoàn quân/dân làng cùng làm một việc (ropeToX: kéo dây tới vật ở điểm x).
@@ -458,6 +461,11 @@ export function repairAndValidateProjectJson(
               text,
               startTime,
               duration: Number(dur.toFixed(1)),
+              // Câu nói trực tiếp hướng tới ai (để người nghe quay sang, dựng đối đáp)
+              ...(typeof (d.to ?? d.toCharacterId) === 'string' && (d.to ?? d.toCharacterId).trim()
+                ? { toCharacterId: String(d.to ?? d.toCharacterId).trim() }
+                : {}),
+              ...(d.dramatized === true ? { dramatized: true } : {}),
             };
           })
         : [];

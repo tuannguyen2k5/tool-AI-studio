@@ -32,7 +32,10 @@ const PROPER = /(?:^|\s)[A-ZĐÀ-Ỹ][\p{Ll}]+(?:\s+[A-ZĐÀ-Ỹ][\p{Ll}]+)+/u;
 export function listFactSentences(project: MovieProject): FactSentence[] {
   const out: FactSentence[] = [];
   project.scenes.forEach((scene, idx) => {
+    const dramatized = new Set(scene.dialogues.filter((d) => d.dramatized).map((d) => d.id));
     for (const b of analyzeScene(scene, idx).beats) {
+      // Lời đối đáp kịch hóa không phải dữ kiện để kiểm chứng
+      if (dramatized.has(b.dialogueId)) continue;
       const text = b.text.replace(/^[^:]{1,30}:\s*/, '').trim();
       if (text.length < 12) continue;
       out.push({

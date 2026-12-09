@@ -166,6 +166,10 @@ export function sceneActionSfx(scene: Scene): SceneSfx[] {
     const actor = scene.actors.find((x) => x.id === a.actorId || x.characterId === a.actorId);
     const pan = panOf(actor?.x ?? 0.5);
     if (a.animation === 'walk' && a.fromX !== undefined) push(a.startTime + 0.15, 'footsteps', 0.55, a.fromX < 0.5 ? -0.5 : 0.5, a.id);
+    else if (a.animation === 'walk' && a.moveTo !== undefined) push(a.startTime + 0.1, 'footsteps', 0.45, panOf(a.moveTo), a.id);
+    else if (a.animation === 'strike') push(a.startTime + 0.45, 'sword', 0.75, pan, a.id);
+    else if (a.animation === 'give' && a.holding === 'scroll') push(a.startTime + 0.3, 'paper', 0.6, pan, a.id);
+    else if (a.animation === 'kneel') push(a.startTime + 0.15, 'footsteps', 0.35, pan, a.id);
     else if (a.animation === 'run') push(a.startTime + 0.1, 'footsteps', 0.75, pan, a.id);
     else if (a.animation === 'raise' && (a.holding === 'sword' || a.holding === 'spear' || (swordy && !a.holding))) push(a.startTime + 0.25, 'sword', 0.6, pan, a.id);
     else if (a.animation === 'bow' && a.emotion === 'sad') push(a.startTime + 0.2, 'boom', 0.7, 0, a.id);

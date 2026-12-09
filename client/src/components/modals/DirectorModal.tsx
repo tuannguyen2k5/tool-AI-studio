@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bot, Clapperboard, Copy, Eraser, Loader2, Sparkles, X } from 'lucide-react';
+import { Bot, Clapperboard, Copy, Eraser, Loader2, MessagesSquare, Sparkles, X } from 'lucide-react';
+import { buildDramatizePrompt, dramatizedCount, removeDramatization } from '@shared/director/dramatize';
 import type { AiShotPlan, CaptionStyle, DirectorIntensity, MovieProject, StagingMode } from '@shared/types';
 import { resolveStagingMode, STAGING_LABELS } from '@shared/director/storyCast';
 import {
@@ -48,6 +49,9 @@ export const DirectorModal: React.FC = () => {
   const [pasted, setPasted] = useState('');
   const chosen = intensity ?? defaultIntensity;
   const [staging, setStaging] = useState<StagingMode | null>(null);
+  const [dramaBusy, setDramaBusy] = useState(false);
+  const [dramaFree, setDramaFree] = useState(false);
+  const [dramaPasted, setDramaPasted] = useState('');
   const chosenStaging = staging ?? resolveStagingMode(project);
   /** Ghi cách dàn dựng đã chọn vào dự án trước khi dựng */
   const withStaging = (p: MovieProject): MovieProject => ({
@@ -117,6 +121,47 @@ export const DirectorModal: React.FC = () => {
       showToast(err?.message || 'AI lập phân cảnh thất bại.');
     } finally {
       setAiBusy(false);
+    }
+  };
+
+  /** Kịch hóa xong thì dựng lại ngay để nhân vật diễn theo lời đối đáp mới */
+  const applyDrama = (next: MovieProject, msg: string) => {
+    const res = directProject(withStaging(next), { intensity: chosen });
+    setProject(res.project, true);
+    setReport(res.report);
+    showToast(msg);
+  };
+
+  const handleDramatize = async () => {
+    if (dramaFree && !dramaPasted.trim()) {
+      showToast('Hãy dán JSON AI trả về vào ô bên dưới.');
+      return;
+    }
+    setDramaBusy(true);
+    try {
+      const r = await api.dramatize(withStaging(project), dramaFree ? dramaPasted : undefined);
+      if (r.lines === 0) {
+        showToast(`AI chưa đưa được đối đáp nào hợp lệ${r.rejected ? ` (loại ${r.rejected} câu có dữ kiện lạ / sai nhân vật)` : ''}.`);
+        return;
+      }
+      applyDrama(
+        r.project,
+        `Đã chèn ${r.lines} lượt đối đáp ở ${r.exchanges} chỗ${r.rejected ? ` (loại ${r.rejected} câu)` : ''} — hãy tạo lại giọng đọc để nghe.`
+      );
+      setDramaPasted('');
+    } catch (err: any) {
+      showToast(err?.message || 'Kịch hóa thất bại.');
+    } finally {
+      setDramaBusy(false);
+    }
+  };
+
+  const copyDramaPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(buildDramatizePrompt(withStaging(project)));
+      showToast('Đã chép lệnh kịch hóa — dán vào ChatGPT/Gemini/Claude rồi dán JSON trả về vào ô bên dưới.');
+    } catch {
+      showToast('Không chép được vào bộ nhớ tạm.');
     }
   };
 
@@ -194,6 +239,70 @@ export const DirectorModal: React.FC = () => {
               ))}
             </div>
           </div>
+
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={project.depthMode !== 'flat'}
+              onChange={(e) => setProject({ ...project, depthMode: e.target.checked ? '2.5d' : 'flat' }, true)}
+            />
+            <span>
+              <span className="font-semibold text-slate-200">Hình 2.5D</span>
+              <span className="block text-slate-400">
+                Nhân vật xoay 3/4, quay đầu nhìn người đang nói; khi máy đẩy vào, nền trôi chậm hơn nhân vật nên có chiều sâu.
+              </span>
+            </span>
+          </label>
+
+          {chosenStaging === 'story' && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-slate-100 flex items-center gap-1.5">
+                  <MessagesSquare className="w-4 h-4 text-rose-300" /> Kịch hóa đối đáp
+                </div>
+                <label className="flex items-center gap-1.5 text-slate-400 cursor-pointer">
+                  <input type="checkbox" checked={dramaFree} onChange={(e) => setDramaFree(e.target.checked)} />
+                  Chế độ miễn phí (chép lệnh → dán JSON)
+                </label>
+              </div>
+              <p className="text-slate-400 leading-relaxed">
+                AI chọn vài khoảnh khắc cao trào (đối mặt, dụ hàng, ra lệnh, bàn kế…) và cho các nhân vật nói với nhau 2–4 lượt
+                ngay sau câu kể dẫn tới đó. Đạo diễn sẽ dựng cảnh đối đáp: người nghe quay sang, góc máy qua vai. Lời kể giữ nguyên;
+                câu có năm/con số không có trong lời kể bị loại. Lời kịch hóa không đưa vào kiểm chứng sự kiện.
+                {dramatizedCount(project) > 0 && (
+                  <span className="block mt-1 text-rose-200">Phim đang có {dramatizedCount(project)} lượt lời kịch hóa.</span>
+                )}
+              </p>
+              {dramaFree && (
+                <div className="space-y-2">
+                  <button onClick={copyDramaPrompt} className="ui-btn ui-btn-secondary text-xs px-3">
+                    <Copy className="w-4 h-4" /> Chép lệnh kịch hóa
+                  </button>
+                  <textarea
+                    value={dramaPasted}
+                    onChange={(e) => setDramaPasted(e.target.value)}
+                    placeholder='Dán JSON AI trả về: {"exchanges":[...]}'
+                    className="ui-input w-full h-24 font-mono text-[11px]"
+                  />
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button onClick={handleDramatize} disabled={dramaBusy} className="ui-btn ui-btn-primary text-xs px-3 disabled:opacity-60">
+                  {dramaBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessagesSquare className="w-4 h-4" />}
+                  {dramaBusy ? 'AI đang viết đối đáp…' : dramaFree ? 'Chèn theo JSON đã dán' : dramatizedCount(project) > 0 ? 'AI kịch hóa lại' : 'AI kịch hóa & dựng'}
+                </button>
+                {dramatizedCount(project) > 0 && (
+                  <button
+                    onClick={() => applyDrama(removeDramatization(project), 'Đã gỡ lời kịch hóa, giữ nguyên lời kể.')}
+                    className="ui-btn ui-btn-secondary text-xs px-3"
+                  >
+                    Gỡ lời kịch hóa
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div>
             <div className="font-semibold text-slate-200 mb-2">Nhịp dựng</div>

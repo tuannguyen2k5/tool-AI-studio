@@ -143,7 +143,7 @@ const TYPE_ACTING: Record<BeatType, { emotion: EmotionId; animation: AnimationId
   explain: { emotion: 'neutral', animation: 'talk' },
 };
 
-function splitSentences(text: string): string[] {
+export function splitSentences(text: string): string[] {
   const parts = text
     .replace(/\s+/g, ' ')
     .split(/(?<=[.!?…;])\s+|(?<=:)\s+(?=[A-ZĐÀ-Ỹ])/u)

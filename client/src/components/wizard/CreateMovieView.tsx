@@ -47,6 +47,7 @@ export const CreateMovieView: React.FC = () => {
   const [director, setDirector] = useState<DirectorIntensity | 'off' | 'auto'>('auto');
   const [autoDesignVisuals, setAutoDesignVisuals] = useState(true);
   const [editorPass, setEditorPass] = useState(true);
+  const [dramatize, setDramatize] = useState(true);
   const directorValue: DirectorIntensity | 'off' =
     director === 'auto' ? (aspectRatio === '9:16' ? 'energetic' : 'balanced') : director;
 
@@ -133,6 +134,7 @@ export const CreateMovieView: React.FC = () => {
           director: directorValue,
           autoDesignVisuals,
           editorPass,
+          dramatize,
         }),
       });
 
@@ -408,6 +410,16 @@ export const CreateMovieView: React.FC = () => {
                   <span className="text-[11px] text-slate-400">
                     Sau bản nháp, AI đọc cả kịch bản như một câu chuyện: nối các đoạn cho liền, xen câu dài/ngắn, bỏ câu cụt và ý lặp —
                     giữ nguyên năm, tên, con số. Tốn thêm 1 lượt gọi AI.
+                  </span>
+                </span>
+              </label>
+              <label className="sm:col-span-2 flex items-start gap-2.5 p-2.5 rounded-lg bg-rose-500/5 border border-rose-500/30 cursor-pointer">
+                <input type="checkbox" checked={dramatize} onChange={(e) => setDramatize(e.target.checked)} className="mt-0.5" />
+                <span>
+                  <span className="font-semibold text-rose-200 block">🎭 Kịch hóa: cho nhân vật đối đáp với nhau</span>
+                  <span className="text-[11px] text-slate-400">
+                    Phim kể chuyện/lịch sử: AI chọn vài khoảnh khắc cao trào và viết 2–4 lượt lời ngắn giữa các nhân vật, để phim
+                    không chỉ có một người kể. Không thêm năm/con số mới. Tốn thêm 1 lượt gọi AI.
                   </span>
                 </span>
               </label>

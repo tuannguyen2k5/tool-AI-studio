@@ -117,7 +117,13 @@ export type AnimationId =
   /** Ngả người kéo (dây, thuyền, pháo) */
   | 'pull'
   /** Chồm người đẩy */
-  | 'push';
+  | 'push'
+  /** Quỳ gối (lạy, xin hàng, bái kiến) */
+  | 'kneel'
+  /** Xông tới chém / đâm */
+  | 'strike'
+  /** Đưa đồ vật cho người đối diện */
+  | 'give';
 
 /** Đồ vật nhân vật cầm trên tay (vẽ theo tay, cử động theo tay) */
 export type HeldItemId =
@@ -344,6 +350,8 @@ export interface SceneActor {
   animation: AnimationId;
   /** Đồ vật cầm trên tay */
   holding?: HeldItemId;
+  /** Góc xoay 3/4 (2.5D): 0 = nhìn thẳng, 1 = nghiêng hẳn về phía mặt quay. Không đặt = tự chọn */
+  yaw?: number;
 }
 
 export interface TextClip {
@@ -382,6 +390,10 @@ export interface DialogueClip {
   recordedText?: string;
   /** Kiểu phụ đề riêng cho câu thoại này (bỏ trống = theo mặc định phim) */
   captionStyle?: CaptionStyle;
+  /** Nói với ai (nhân vật trong truyện) — người nghe quay sang, người nói hướng về họ */
+  toCharacterId?: string;
+  /** Lời đối đáp do AI kịch hóa từ lời kể (không phải trích dẫn lịch sử) */
+  dramatized?: boolean;
 }
 
 export interface ActionClip {
@@ -398,6 +410,10 @@ export interface ActionClip {
   fromY?: number;
   /** Cầm đồ vật trong lúc diễn (ghi đè holding của diễn viên) */
   holding?: HeldItemId;
+  /** Bước tới vị trí x mới trong lúc diễn và đứng luôn ở đó sau khi xong */
+  moveTo?: number;
+  /** Nhìn về phía diễn viên này (id hoặc characterId) trong lúc diễn */
+  lookAt?: string;
 }
 
 export interface PropClip {
@@ -739,6 +755,8 @@ export interface MovieProject {
   transitionSfx?: boolean;
   /** Thiết kế âm thanh theo cảm xúc (GĐ6) */
   soundDesign?: SoundDesignSettings;
+  /** Kiểu hình: '2.5d' (mặc định: nhân vật xoay 3/4, quay đầu nhìn nhau, nền trôi chậm hơn nhân vật) | 'flat' */
+  depthMode?: '2.5d' | 'flat';
   defaultTransition: TransitionType;
   language: 'vi' | 'en';
   narratorVoice: string;

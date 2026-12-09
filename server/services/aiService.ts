@@ -1,3 +1,5 @@
+import { resolveStagingMode } from '../../shared/director/storyCast.js';
+import { applyDramatize, buildDramatizePrompt, type DramatizeResult } from '../../shared/director/dramatize.js';
 import path from 'node:path';
 import type { AiSettings, AiShotPlan, CharacterDef, FactCheckReport, MovieProject, SourceCitation } from '../../shared/types.js';
 import { buildFactCheckPrompt, listFactSentences, parseFactCheck } from '../../shared/factcheck/factCheck.js';
@@ -557,14 +559,31 @@ async function maybePolish(
   opts: ScriptPromptOptions,
   onProgress?: (step: string, percent: number) => void
 ): Promise<MovieProject> {
-  if (opts.editorPass === false) return project;
-  try {
-    onProgress?.('Biên tập viên AI đang đọc lại & chuốt lời kể cho liền mạch...', 86);
-    return (await polishScriptWithAi(project)).project;
-  } catch (err: any) {
-    console.warn('Biên tập kịch bản lỗi, giữ bản nháp:', err?.message);
-    return project;
+  let out = project;
+  if (opts.editorPass !== false) {
+    try {
+      onProgress?.('Biên tập viên AI đang đọc lại & chuốt lời kể cho liền mạch...', 86);
+      out = (await polishScriptWithAi(out)).project;
+    } catch (err: any) {
+      console.warn('Biên tập kịch bản lỗi, giữ bản nháp:', err?.message);
+    }
   }
+  // Phim kể chuyện: cho nhân vật đối đáp với nhau ở các khoảnh khắc cao trào
+  if (opts.dramatize !== false && resolveStagingMode(out) === 'story') {
+    try {
+      onProgress?.('Biên kịch AI đang kịch hóa: cho các nhân vật đối đáp với nhau...', 88);
+      out = (await dramatizeWithAi(out)).project;
+    } catch (err: any) {
+      console.warn('Kịch hóa lỗi, giữ lời kể:', err?.message);
+    }
+  }
+  return out;
+}
+
+/** Kịch hóa: AI viết các lượt đối đáp ngắn giữa nhân vật, chèn vào sau câu kể dẫn tới khoảnh khắc đó */
+export async function dramatizeWithAi(project: MovieProject): Promise<DramatizeResult> {
+  const res = await callLlm(buildDramatizePrompt(project));
+  return applyDramatize(project, res.text);
 }
 
 /** Kiểm chứng sự kiện; video dài được chia nhóm cảnh để mỗi lần gọi không quá dài. */

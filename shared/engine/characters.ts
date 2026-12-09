@@ -629,6 +629,8 @@ export interface DrawCharacterOptions {
   holding?: HeldItemId;
   /** Lệch pha chuyển động (quần chúng không cử động đồng loạt) */
   phase?: number;
+  /** 2.5D: góc xoay 3/4 về phía mặt quay (0 = nhìn thẳng … 1 = nghiêng hẳn) */
+  yaw?: number;
 }
 
 export interface CharacterHands {
@@ -679,6 +681,7 @@ function drawCharacterInner(
   let headDrop = 0; // hạ đầu (tỉ lệ theo u)
   let frontArmOverHead = false; // vẽ tay trước đè lên mặt (úp mặt)
   let backArmInFront = false; // vẽ cả tay sau trước thân (vỗ tay)
+  let frontLegLen = 1; // chân trước co lại (quỳ)
 
   if (anim === 'walk' || anim === 'run') {
     const speed = anim === 'run' ? 11 : 6.5;
@@ -781,6 +784,33 @@ function drawCharacterInner(
     leftArmAngle = -1.3 + tug * 0.08;
     leftLegAngle = 0.38;
     rightLegAngle = -0.1 - tug * 0.05;
+  } else if (anim === 'kneel') {
+    // Hạ thấp người, một gối chạm đất, cúi về trước
+    bobY = u * 0.1;
+    leftLegAngle = 1.0; // ống chân sau chéo xuống, gối chạm đất
+    rightLegAngle = -0.12; // đùi trước chĩa ra trước (co ngắn theo phối cảnh)
+    frontLegLen = 0.55;
+    leanAngle = 0.1 + Math.sin(t * 2) * 0.015;
+    rightArmAngle = -0.45;
+    leftArmAngle = 0.1;
+    headDrop = 0.012;
+  } else if (anim === 'strike') {
+    // Vung lên – chém xuống, chu kỳ ~0.75s
+    const ph = (t * 1.35) % 1;
+    const slash = ph < 0.55 ? 0 : Math.sin(((ph - 0.55) / 0.45) * Math.PI);
+    // giơ cao lấy đà rồi chém mạnh xuống trước mặt
+    rightArmAngle = ph < 0.55 ? -2.6 - Math.sin((ph / 0.55) * Math.PI) * 0.15 : -2.6 + 1.75 * Math.min(1, (ph - 0.55) / 0.12);
+    leanAngle = -0.05 + slash * 0.22;
+    rightLegAngle = -0.35;
+    leftLegAngle = 0.3;
+    leftArmAngle = 0.55;
+    bobY = -slash * u * 0.015;
+  } else if (anim === 'give') {
+    // Hai tay đưa đồ vật ra trước
+    rightArmAngle = -1.3 + Math.sin(t * 2.4) * 0.04;
+    leftArmAngle = -1.0;
+    leanAngle = 0.09;
+    headDrop = 0.006;
   } else if (anim === 'facepalm') {
     rightArmAngle = 2.92 + Math.sin(t * 3) * 0.04;
     leftArmAngle = 0.12;
@@ -789,6 +819,9 @@ function drawCharacterInner(
     leanAngle = -0.02;
     frontArmOverHead = true;
   }
+
+  // 2.5D: xoay 3/4 (mặt, tay sau, chân sau thu vào trong)
+  const yaw = Math.max(0, Math.min(1, opts.yaw ?? 0));
 
   // Người già hơi khom
   if (char.age === 'elder' && (anim === 'idle' || anim === 'talk' || anim === 'nod' || anim === 'think')) leanAngle += 0.05;
@@ -838,17 +871,23 @@ function drawCharacterInner(
   };
 
   // 1. Back hair (for long hair) & AI back accessories (cape, wings, backpack...)
-  withHead(() => drawBackHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle));
+  withHead(() => {
+    ctx.save();
+    ctx.translate(-yaw * headR * 0.12, 0);
+    drawBackHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
+    ctx.restore();
+  });
   drawCharacterCustomLayers(ctx, char.customLayers, 'back', u, t, artStyle);
 
   // 2. Legs & Shoes (thin cartoon legs like reference screenshot)
   const pantsColor =
     char.pantsColor ||
     (char.outfit === 'ao_ba_ba' ? '#1f2937' : char.outfit === 'robot_body' ? char.outfitColor : shadeHex(char.outfitColor, -0.38));
-  const drawLeg = (hipX: number, angle: number) => {
+  const drawLeg = (hipX: number, angle: number, lenMul = 1) => {
     ctx.save();
     ctx.translate(hipX, hipY);
     ctx.rotate(angle);
+    if (lenMul !== 1) ctx.scale(1, lenMul);
     // Ống quần có khối + viền, tối hơn một chút ở mép phải
     const legW = u * 0.068;
     drawStyledRect(ctx, -legW / 2, -u * 0.01, legW, legLen * 0.9, pantsColor, artStyle, 2.2, legW * 0.45);
@@ -868,18 +907,22 @@ function drawCharacterInner(
     );
     ctx.restore();
   };
-  drawLeg(-u * 0.075, leftLegAngle);
-  drawLeg(u * 0.075, rightLegAngle);
+  drawLeg(-u * 0.075 * (1 - 0.4 * yaw), leftLegAngle);
+  drawLeg(u * 0.075 * (1 - 0.15 * yaw), rightLegAngle, frontLegLen);
+  const backShoulderX = -torsoW * 0.45 * (1 - 0.3 * yaw);
 
   // 3. Back Arm
-  if (!backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true, undefined, 0, t);
+  if (!backArmInFront) drawArm(ctx, backShoulderX, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true, undefined, 0, t);
 
   // 4. Torso / Outfit & AI body accessories (emblem, sash, armor plates...)
+  ctx.save();
+  if (yaw > 0) ctx.scale(1 - 0.1 * yaw, 1);
   drawOutfit(ctx, char, torsoW, torsoH, shoulderY, hipY, u, artStyle);
   shadeTorso(ctx, char, torsoW, torsoH, shoulderY, hipY, u);
   drawCharacterCustomLayers(ctx, char.customLayers, 'body', u, t, artStyle);
+  ctx.restore();
 
-  if (backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true, undefined, 0, t);
+  if (backArmInFront) drawArm(ctx, backShoulderX, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true, undefined, 0, t);
 
   // 5. Front Arm
   if (!frontArmOverHead)
@@ -898,12 +941,17 @@ function drawCharacterInner(
       opts.mouthOpen ?? 0,
       opts.mouthShape ?? 0,
       artStyle,
-      lw
+      lw,
+      yaw
     );
 
     // 7. Front Hair & Headwear & AI head accessories
+    ctx.save();
+    ctx.translate(yaw * headR * 0.1, 0);
     drawFrontHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
+    ctx.translate(-yaw * headR * 0.05, 0);
     drawHeadwear(ctx, char.headwear, char.outfitAccentColor, headCY, headR, u, artStyle);
+    ctx.restore();
     drawCharacterCustomLayers(ctx, char.customLayers, 'head', u, t, artStyle);
 
     // 8. Emotion FX badges (?, !, sweat, sparkle)
@@ -1219,14 +1267,15 @@ function drawHeadAndFace(
   mouthOpen: number,
   mouthShape: number,
   artStyle: ArtStyle,
-  lw: number
+  lw: number,
+  yaw = 0
 ) {
   const cfg = ART_STYLE_CONFIGS[artStyle];
 
-  // Ears
+  // Ears (xoay 3/4: tai phía sau dịch vào trong, tai phía trước khuất sau má)
   if (char.gender !== 'robot') {
-    drawStyledCircle(ctx, -headR * 0.96, headCY + headR * 0.08, headR * 0.18, char.skinColor, artStyle, 2.5);
-    drawStyledCircle(ctx, headR * 0.96, headCY + headR * 0.08, headR * 0.18, char.skinColor, artStyle, 2.5);
+    drawStyledCircle(ctx, -headR * (0.96 - 0.22 * yaw), headCY + headR * 0.08, headR * 0.18, char.skinColor, artStyle, 2.5);
+    if (yaw < 0.3) drawStyledCircle(ctx, headR * 0.96, headCY + headR * 0.08, headR * 0.18, char.skinColor, artStyle, 2.5);
   } else {
     // Robot antennas/ears
     drawStyledRect(ctx, -headR * 1.1, headCY - headR * 0.12, headR * 0.18, headR * 0.3, char.outfitAccentColor, artStyle, 2, 4);
@@ -1276,6 +1325,31 @@ function drawHeadAndFace(
     }
   }
 
+  // 2.5D: má phía xa tối hơn, cả khuôn mặt dịch về phía quay và hẹp lại
+  if (yaw > 0.02 && char.gender !== 'robot') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, headCY, headR * 0.99, 0, Math.PI * 2);
+    ctx.clip();
+    const sg = ctx.createLinearGradient(-headR, 0, headR * 0.1, 0);
+    sg.addColorStop(0, `rgba(60, 30, 40, ${(0.26 * yaw).toFixed(3)})`);
+    sg.addColorStop(1, 'rgba(60, 30, 40, 0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(-headR, headCY - headR, headR * 1.1, headR * 2);
+    // vệt sáng mép má phía trước
+    const hg = ctx.createLinearGradient(headR * 0.55, 0, headR, 0);
+    hg.addColorStop(0, 'rgba(255, 245, 230, 0)');
+    hg.addColorStop(1, `rgba(255, 245, 230, ${(0.22 * yaw).toFixed(3)})`);
+    ctx.fillStyle = hg;
+    ctx.fillRect(headR * 0.55, headCY - headR, headR * 0.45, headR * 2);
+    ctx.restore();
+  }
+  ctx.save();
+  if (yaw > 0) {
+    ctx.translate(yaw * headR * 0.36, 0);
+    ctx.scale(1 - 0.24 * yaw, 1);
+  }
+
   // Cheek blush
   if (char.cheekBlush && char.gender !== 'robot') {
     ctx.save();
@@ -1309,6 +1383,13 @@ function drawHeadAndFace(
       }
       ctx.restore();
       continue;
+    }
+    ctx.save();
+    if (dir < 0 && yaw > 0) {
+      // Mắt phía xa hẹp lại theo phối cảnh
+      ctx.translate(ex, eyeY);
+      ctx.scale(1 - 0.35 * yaw, 1);
+      ctx.translate(-ex, -eyeY);
     }
 
     if (isBlinking || emotion === 'happy') {
@@ -1376,6 +1457,7 @@ function drawHeadAndFace(
     }
     ctx.stroke();
     ctx.restore();
+    ctx.restore();
   }
 
   // Glasses
@@ -1401,8 +1483,9 @@ function drawHeadAndFace(
     ctx.lineWidth = lw * 0.75;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(0, headCY + headR * 0.05);
-    ctx.lineTo(headR * 0.06, headCY + headR * 0.16);
+    ctx.moveTo(yaw * headR * 0.05, headCY + headR * 0.02);
+    ctx.lineTo(headR * (0.06 + 0.13 * yaw), headCY + headR * 0.16);
+    if (yaw > 0.25) ctx.lineTo(headR * 0.02, headCY + headR * 0.2);
     ctx.stroke();
     ctx.restore();
   }
@@ -1516,6 +1599,7 @@ function drawHeadAndFace(
     }
     ctx.stroke();
   }
+  ctx.restore();
   ctx.restore();
 }
 

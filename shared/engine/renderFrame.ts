@@ -8,6 +8,7 @@ import type {
   TextClip,
   WordTiming,
 } from '../types.js';
+import { actorFacing, isHostCharacter, parallaxBackgroundTransform, stageX } from './staging25d.js';
 import { drawBackground } from './backgrounds.js';
 import { drawCharacter, getCharacterPreset } from './characters.js';
 import { drawProp } from './props.js';
@@ -49,18 +50,13 @@ export interface RenderFrameOptions {
   layers?: 'all' | 'stage' | 'background';
 }
 
+export { isHostCharacter };
+
 /**
  * Ánh xạ âm tiết tiếng Việt sang 6 khẩu hình (viseme 0..5):
  * 0 = mở rộng (A/Ă/Â), 1 = tròn lớn (O/Ô/Ơ), 2 = tròn nhỏ (U/Ư),
  * 3 = ngang cười (E/Ê/I/Y), 4 = khép môi (M/B/P), 5 = trung tính.
  */
-const HOST_RE = /dẫn chuyện|dẫn truyện|kể chuyện|người dẫn|\bhost\b|\bMC\b/i;
-
-/** Nhân vật là người dẫn chuyện (đứng kể thay narrator) */
-export function isHostCharacter(id: string, def?: { name?: string; role?: string } | null): boolean {
-  return id.startsWith('mc_') || HOST_RE.test(`${def?.name ?? ''} ${def?.role ?? ''}`);
-}
-
 export function getVietnameseViseme(word: string, progress = 0.5): number {
   const clean = (word || '').toLowerCase().replace(/[^a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/g, '');
   if (!clean) return 5;
@@ -105,15 +101,25 @@ function drawSingleSceneContent(
   const overrun = Math.max(0, localT - scene.duration);
   const drift = 1 + overrun * 0.05;
   const shotCam = scene.shots && scene.shots.length > 0 ? computeShotCamera(scene.shots, localT) : null;
+  /** 2.5D: lớp nền được vẽ với phép biến đổi riêng (thị sai) rồi mới áp máy quay cho nhân vật */
+  let backgroundCam: { tx: number; ty: number; scale: number } | null = null;
+  let applyStageCam = () => {};
   if (shotCam) {
     // Đưa điểm focus vào giữa khung, kẹp lại để không lộ mép nền
     const z = Math.max(1, shotCam.zoom) * drift;
     const half = 0.5 / z;
     const fx = Math.min(1 - half, Math.max(half, shotCam.focusX));
     const fy = Math.min(1 - half, Math.max(half, shotCam.focusY));
-    ctx.translate(w / 2 + shotCam.shakeX * w, h / 2 + shotCam.shakeY * h);
-    ctx.scale(z, z);
-    ctx.translate(-fx * w, -fy * h);
+    applyStageCam = () => {
+      ctx.translate(w / 2 + shotCam.shakeX * w, h / 2 + shotCam.shakeY * h);
+      ctx.scale(z, z);
+      ctx.translate(-fx * w, -fy * h);
+    };
+    if (project.depthMode !== 'flat' && z > 1.02) {
+      const floorY = scene.actors.length ? Math.max(...scene.actors.map((a) => a.y)) : 0.85;
+      backgroundCam = parallaxBackgroundTransform(w, h, z, fx, fy, shotCam.shakeX, shotCam.shakeY, floorY);
+    }
+    if (!backgroundCam) applyStageCam();
   } else {
     const progress = Math.min(1, Math.max(0, localT) / Math.max(0.5, scene.duration));
     const ease = progress * (2 - progress);
@@ -129,6 +135,11 @@ function drawSingleSceneContent(
   }
 
   // 1. Background (hỗ trợ cả bối cảnh AI tự vẽ trong project.customBackgrounds)
+  if (backgroundCam) {
+    ctx.save();
+    ctx.translate(backgroundCam.tx, backgroundCam.ty);
+    ctx.scale(backgroundCam.scale, backgroundCam.scale);
+  }
   drawBackground(
     ctx,
     scene.backgroundId,
@@ -141,6 +152,10 @@ function drawSingleSceneContent(
     project.customBackgrounds,
     scene.backgroundVariant
   );
+  if (backgroundCam) {
+    ctx.restore();
+    applyStageCam();
+  }
 
   // 2. Active dialogue for lip-sync
   const activeDialogue = findActiveDialogue(scene, localT);
@@ -169,7 +184,7 @@ function drawSingleSceneContent(
     const emotion = activeAction?.emotion ?? actor.emotion ?? 'neutral';
     const holding = activeAction?.holding ?? actor.holding;
 
-    let nx = actor.x;
+    let nx = stageX(actor, scene.actions, localT);
     let ny = actor.y;
     if (activeAction && (activeAction.targetX !== undefined || activeAction.targetY !== undefined)) {
       const ap = Math.min(1, (localT - activeAction.startTime) / Math.max(0.2, activeAction.duration));
@@ -210,12 +225,14 @@ function drawSingleSceneContent(
       }
     }
 
+    const facing = actorFacing(project, scene, actor, localT);
     drawCharacter(ctx, charDef, {
       px: pos.px,
       py: pos.py,
       unit: pos.unit,
       scale: actor.scale,
-      flipX: actor.flipX,
+      flipX: facing.flipX,
+      yaw: facing.yaw,
       emotion,
       animation: anim,
       timeSec: globalTimeSec,
