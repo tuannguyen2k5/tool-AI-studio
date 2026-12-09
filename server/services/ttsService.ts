@@ -1,3 +1,4 @@
+import { distinctVoice } from '../../shared/director/storyCast.js';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -268,15 +269,23 @@ export async function synthesizeProjectTts(
     const { sceneIdx, dlgIdx } = jobs[i];
     const dlg = cloned.scenes[sceneIdx].dialogues[dlgIdx];
     const charDef = cloned.characters.find((c) => c.id === dlg.characterId);
-    const voiceId =
+    const baseVoiceId =
       dlg.voiceId ||
       (dlg.characterId === 'narrator' ? cloned.narratorVoice : charDef?.voiceId) ||
       cloned.narratorVoice;
-    const rate =
+    const baseRate =
       dlg.rate ??
       (dlg.characterId === 'narrator' ? cloned.narratorRate : charDef?.voiceRate) ??
       1.0;
-    const pitch = dlg.pitch ?? charDef?.voicePitch ?? 0;
+    const basePitch = dlg.pitch ?? charDef?.voicePitch ?? 0;
+    // Nhân vật nói trực tiếp mà trùng giọng người dẫn → tự đổi cao độ để nghe ra người khác
+    const tuned =
+      dlg.voiceId || dlg.pitch !== undefined || !charDef
+        ? { voiceId: baseVoiceId, rate: baseRate, pitch: basePitch }
+        : distinctVoice(cloned, dlg.characterId, { voiceId: baseVoiceId, rate: baseRate, pitch: basePitch });
+    const voiceId = tuned.voiceId;
+    const rate = tuned.rate;
+    const pitch = tuned.pitch;
 
     const hashPrefix =
       provider === 'edge'

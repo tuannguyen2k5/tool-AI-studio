@@ -28,7 +28,7 @@ import {
   parseCharacterFromPrompt,
 } from '@shared/utils/characterPrompt';
 import { useStudioStore } from '../../store/useStudioStore';
-import type { CharacterAge } from '@shared/types';
+import type { CharacterAge, CharacterSide } from '@shared/types';
 import { AGES, AGE_LABELS, FACE_DETAILS, FACE_DETAIL_LABELS } from '@shared/utils/stagingSchema';
 import { VoiceOptions } from '../common/VoiceOptions';
 import { api } from '../../api/client';
@@ -518,6 +518,41 @@ export const CharacterStudioView: React.FC = () => {
               />
               <span>Má hồng</span>
             </label>
+          </div>
+
+          {/* Vai trong truyện: phe & tên gọi khác (để Đạo diễn nhận ra trong lời kể) */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] text-slate-400">Phe trong truyện</label>
+              <select
+                value={editing.side ?? ''}
+                onChange={(e) => {
+                  const v = e.target.value as CharacterSide | '';
+                  const next = { ...editing };
+                  if (v) next.side = v;
+                  else delete next.side;
+                  setEditing(next);
+                }}
+                className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
+              >
+                <option value="">Tự nhận</option>
+                <option value="ally">Phe ta (đứng trái)</option>
+                <option value="enemy">Phe địch (đứng phải)</option>
+                <option value="neutral">Trung lập</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400">Tên gọi khác (cách nhau dấu phẩy)</label>
+              <input
+                value={(editing.aliases ?? []).join(', ')}
+                placeholder="vd: vua Quang Trung, Nguyễn Huệ"
+                onChange={(e) => {
+                  const list = e.target.value.split(',').map((x) => x.trimStart());
+                  setEditing({ ...editing, aliases: list.some((x) => x.trim()) ? list : undefined });
+                }}
+                className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
+              />
+            </div>
           </div>
 
           {/* Tuổi & nét riêng trên mặt */}

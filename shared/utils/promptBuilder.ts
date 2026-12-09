@@ -321,11 +321,18 @@ Hãy trả lời rõ bằng tiếng Việt theo 4 phần:
 }
 
 /** Hướng dẫn dàn cảnh (quần chúng, ánh sáng, ảnh tư liệu) — tùy chọn, dùng khi lời kể cần */
+/** Nhân vật tự diễn: nhân vật trong truyện lên hình, người dẫn lồng tiếng */
+const STORY_CAST_HINT = `- NHÂN VẬT TỰ DIỄN (phim kể chuyện/lịch sử): người dẫn chủ yếu LỒNG TIẾNG; nhân vật trong truyện mới là người đứng trên sân khấu.
+  • "characters" phải có MỌI nhân vật chính đang hành động trong truyện (cả phe địch), mỗi người: "presetId" (nhân vật mẫu gần nhất: ${CHARACTER_PRESETS.map((p) => p.id).join(', ')}), "side": "ally|enemy|neutral", "aliases": ["danh xưng + tên", "tên gọi khác"] để nhận ra họ trong lời kể.
+  • "actors" của mỗi scene là nhân vật trong truyện có mặt ở trường đoạn đó (không đặt người dẫn, trừ cảnh mở đầu gây tò mò và cảnh kêu gọi cuối).
+  • Câu NÓI TRỰC TIẾP của nhân vật (lời thề, câu nói nổi tiếng, đối đáp) tách thành dialogue riêng với "characterId" của chính nhân vật đó — họ sẽ tự nói bằng giọng riêng.`;
+
 const DRESSING_HINT = `- Tùy chọn dàn cảnh trong mỗi scene (chỉ thêm khi lời kể thật sự nói tới):
   • "crowd": [{"characterId": "linh_tay_son", "count": 5, "x0": 0.45, "x1": 0.92, "y": 0.8, "animation": "pull", "emotions": ["determined","angry"], "holding": "spear", "ropeToX": 1.05}] — đoàn quân/dân làng cùng làm một việc (ropeToX: kéo dây tới vật ở điểm x).
   • "lights": [{"kind": "lamp|candle|fire|torch|window|moon", "x": 0.25, "y": 0.84}] — cảnh có đèn dầu, nến, đống lửa… (phần còn lại tối dần).
   • prop ảnh tư liệu: thêm "frame": "photo", "caption": "chú thích ngắn", "source": "nguồn" vào prop.
-  • actor: "holding" để nhân vật cầm đồ vật (vd tướng cầm kiếm, lính cầm giáo).`;
+  • actor: "holding" để nhân vật cầm đồ vật (vd tướng cầm kiếm, lính cầm giáo).
+${STORY_CAST_HINT}`;
 
 const RawProjectSchema = z.object({
   id: z.string().optional(),
@@ -391,6 +398,10 @@ export function repairAndValidateProjectJson(
         ...(cleanAge(c.age) ? { age: cleanAge(c.age) } : {}),
         ...(cleanFaceDetails(c.faceDetails) ? { faceDetails: cleanFaceDetails(c.faceDetails) } : {}),
         ...(typeof c.pantsColor === 'string' && /^#[0-9a-f]{6}$/i.test(c.pantsColor) ? { pantsColor: c.pantsColor } : {}),
+        ...(c.side === 'ally' || c.side === 'enemy' || c.side === 'neutral' ? { side: c.side } : {}),
+        ...(Array.isArray(c.aliases) && c.aliases.length
+          ? { aliases: c.aliases.map((a: unknown) => String(a).trim()).filter((a: string) => a.length >= 2).slice(0, 5) }
+          : {}),
       };
     });
 

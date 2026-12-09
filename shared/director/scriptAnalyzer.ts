@@ -47,6 +47,8 @@ export interface Beat {
   aiText?: boolean;
   /** AI cho rằng câu này không cần chữ trên màn hình */
   noText?: boolean;
+  /** Nhân vật AI muốn có mặt ở câu này (chế độ tự diễn) */
+  aiCast?: string[];
 }
 
 export interface SceneAnalysis {

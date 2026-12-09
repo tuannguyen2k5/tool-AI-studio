@@ -65,6 +65,13 @@ Mở menu **Công cụ** trên thanh trên cùng.
 - **Phân cảnh:** xem mỗi địa điểm trong truyện đang dùng bối cảnh nào. Cùng một nơi thì luôn cùng một bối cảnh. Nơi nào khớp kém sẽ được đánh dấu; bạn có thể đổi bối cảnh, bấm **AI vẽ riêng**, bật/tắt biến thể theo giờ trong ngày, hoặc **Về bối cảnh gốc**.
 - **AI vẽ hình:** AI đọc kịch bản rồi thiết kế nhân vật và vẽ bối cảnh vector riêng. Bối cảnh vẽ ra được tự chấm điểm; nếu dưới 65 điểm, AI vẽ lại một lần.
 - **Đạo diễn AI:** chia góc máy, cho nhân vật diễn, thêm chữ nhấn và đạo cụ theo lời kể. Chọn nhịp dựng: **Nhẹ nhàng** (video dài, kể chuyện), **Cân bằng**, hoặc **Sôi động** (TikTok, Reels). Chạy lại sau khi có giọng để khớp từng chữ. Những gì bạn sửa tay sẽ được giữ lại khi chạy lại.
+- **Cách dàn dựng** (trong hộp Đạo diễn AI):
+  - **Nhân vật tự diễn** (mặc định cho kênh lịch sử): người dẫn chỉ lồng tiếng. Ai được nhắc trong câu kể thì bước lên sân khấu và diễn đúng việc đang kể: viết thư thì cầm cuộn thư, dụ dỗ thì chỉ tay đắc ý, khước từ thì giơ tay quyết liệt, ngã xuống thì cúi gục. Phe ta đứng trái, phe địch đứng phải, quay mặt vào nhau; người kia phản ứng theo phe. Câu chỉ nói "ông", "vị tướng ấy" thì người vừa được nhắc diễn tiếp. Máy quay cắt sang người đang hành động.
+  - Câu nói trực tiếp (lời thoại gắn với nhân vật, không phải người dẫn) thì nhân vật đó tự nói và nhép môi. Nếu trùng giọng người dẫn, máy tự đổi cao độ để nghe ra người khác.
+  - Người có danh xưng + tên đang làm gì đó trong lời kể ("thái tử Thoát Hoan viết thư…"), hoặc nhân vật lịch sử quen thuộc (Tôn Sĩ Nghị, Sầm Nghi Đống, Trần Hưng Đạo…), được tự dựng thành nhân vật mới. Người chỉ được nhắc ("dòng dõi của vua…") thì không.
+  - Cảnh mở đầu không nhắc ai và cảnh kêu gọi khán giả (bình luận, đăng ký) thì người dẫn ra mặt.
+  - **Người dẫn đứng kể**: cách cũ, người dẫn đứng trên hình suốt phim.
+  - Bấm **AI lập phân cảnh** thì AI còn chọn ai có mặt ở từng câu và đề xuất thêm nhân vật còn thiếu.
 - **Dàn cảnh tự động:** với kênh lịch sử, khi lời kể nhắc tới đoàn quân, dân làng… Đạo diễn thêm **quần chúng** đang làm đúng việc (kéo pháo, hành quân, reo hò, cày ruộng, hoảng loạn). Khi có đèn dầu, nến, đống lửa, đuốc, ánh trăng (hoặc cảnh đêm trong nhà), Đạo diễn thêm **nguồn sáng** với quầng sáng ấm và góc tối.
 
 ### Bước 4: Chỉnh trong Studio
@@ -73,10 +80,11 @@ Vào **Studio dựng phim**.
 
 - Giữa là sân khấu xem trước, dưới là dòng thời gian (cảnh, chữ, lời thoại, động tác, đạo cụ), bên phải là bảng thuộc tính của thứ đang chọn.
 - Kéo các khối trên dòng thời gian để đổi thời điểm; bấm vào nhân vật, chữ, đạo cụ trên sân khấu để chỉnh.
+- Chế độ Nhân vật tự diễn: chọn cảnh, mục **Nhân vật diễn** cho chọn tối đa 3 người luôn có mặt cả cảnh (bấm Đạo diễn dựng lại để áp dụng). Nhân vật bạn tự kéo vào cảnh được giữ nguyên.
 - Chọn cảnh, trong bảng phải có mục **Quần chúng** (nhân vật gốc, động tác, đồ cầm, số người, vị trí, xa–gần, số hàng) và **Ánh sáng** (đèn dầu, nến, lửa, đuốc, cửa sổ, trăng; độ tối phần còn lại).
 - Chọn nhân vật để đổi **cảm xúc** (có thêm *Quyết tâm*), **động tác** (cầm, giơ cao, kéo, đẩy) và **đồ cầm trên tay** (giáo, kiếm, cờ, đuốc, đèn lồng, cuộn thư, sách, cuốc, bút lông, dây thừng).
 - Chọn đạo cụ, tick **Khung ảnh tư liệu** để đóng khung kiểu ảnh cũ có chú thích và dòng "Nguồn: …".
-- Trong **Xưởng nhân vật** chỉnh **độ tuổi** (trẻ em nhỏ hơn, người già lưng hơi còng), **màu quần** và **nét riêng trên mặt** (nếp nhăn, quầng mắt, râu lún phún, sẹo, tàn nhang, nốt ruồi).
+- Trong **Xưởng nhân vật** chỉnh **phe trong truyện** (ta/địch), **tên gọi khác** (để Đạo diễn nhận ra trong lời kể, vd "vua Quang Trung, Nguyễn Huệ"), **độ tuổi** (trẻ em nhỏ hơn, người già lưng hơi còng), **màu quần** và **nét riêng trên mặt** (nếp nhăn, quầng mắt, râu lún phún, sẹo, tàn nhang, nốt ruồi).
 - Bảng phải còn có: nhạc nền (có thể tải nhạc MP3/WAV riêng), kiểu phụ đề (8 kiểu), chuyển cảnh mặc định, giọng người kể.
 - Phím tắt xem ở mục 9.
 

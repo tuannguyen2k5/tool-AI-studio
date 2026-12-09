@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bot, Clapperboard, Copy, Eraser, Loader2, Sparkles, X } from 'lucide-react';
-import type { AiShotPlan, CaptionStyle, DirectorIntensity, MovieProject } from '@shared/types';
+import type { AiShotPlan, CaptionStyle, DirectorIntensity, MovieProject, StagingMode } from '@shared/types';
+import { resolveStagingMode, STAGING_LABELS } from '@shared/director/storyCast';
 import {
   clearDirection,
   directProject,
@@ -46,6 +47,13 @@ export const DirectorModal: React.FC = () => {
   const [freeMode, setFreeMode] = useState(false);
   const [pasted, setPasted] = useState('');
   const chosen = intensity ?? defaultIntensity;
+  const [staging, setStaging] = useState<StagingMode | null>(null);
+  const chosenStaging = staging ?? resolveStagingMode(project);
+  /** Ghi cách dàn dựng đã chọn vào dự án trước khi dựng */
+  const withStaging = (p: MovieProject): MovieProject => ({
+    ...p,
+    director: { ...(p.director ?? { enabled: true, intensity: chosen }), staging: chosenStaging },
+  });
   const aiPlan = project.director?.aiPlan;
   const caption: CaptionStyle = project.captionStyle ?? 'classic';
 
@@ -78,17 +86,17 @@ export const DirectorModal: React.FC = () => {
   const directedAt = project.director?.enabled && project.director.lastRunAt;
 
   const handleRun = () => {
-    const res = directProject(project, { intensity: chosen });
+    const res = directProject(withStaging(project), { intensity: chosen });
     setProject(res.project, true);
     setReport(res.report);
     showToast(`Đạo diễn đã dựng ${res.report.totalShots} góc máy cho ${res.project.scenes.length} cảnh!`);
   };
 
   const runWithPlan = (plan: AiShotPlan, beats: number) => {
-    const withPlan: MovieProject = {
+    const withPlan: MovieProject = withStaging({
       ...project,
       director: { ...(project.director ?? { enabled: true, intensity: chosen }), aiPlan: plan },
-    };
+    });
     const res = directProject(withPlan, { intensity: chosen });
     setProject(res.project, true);
     setReport(res.report);
@@ -102,7 +110,7 @@ export const DirectorModal: React.FC = () => {
     }
     setAiBusy(true);
     try {
-      const { plan, beats } = await api.generateShotPlan(project, freeMode ? pasted : undefined);
+      const { plan, beats } = await api.generateShotPlan(withStaging(project), freeMode ? pasted : undefined);
       runWithPlan(plan, beats);
       setPasted('');
     } catch (err: any) {
@@ -114,7 +122,7 @@ export const DirectorModal: React.FC = () => {
 
   const copyPlanPrompt = async () => {
     try {
-      await navigator.clipboard.writeText(buildShotPlanPrompt(project));
+      await navigator.clipboard.writeText(buildShotPlanPrompt(withStaging(project)));
       showToast('Đã chép lệnh — dán vào ChatGPT/Gemini/Claude rồi dán JSON trả về vào ô bên dưới.');
     } catch {
       showToast('Không chép được vào bộ nhớ tạm.');
@@ -166,6 +174,26 @@ export const DirectorModal: React.FC = () => {
               </span>
             )}
           </p>
+
+          <div>
+            <div className="font-semibold text-slate-200 mb-2">Cách dàn dựng</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {(Object.keys(STAGING_LABELS) as StagingMode[]).map((id) => (
+                <button
+                  key={id}
+                  onClick={() => setStaging(id)}
+                  className={`text-left rounded-xl border p-3 cursor-pointer transition ${
+                    chosenStaging === id
+                      ? 'border-violet-400 bg-violet-500/10'
+                      : 'border-slate-700 bg-[#0b0e14] hover:border-slate-500'
+                  }`}
+                >
+                  <div className="font-bold text-slate-100">{STAGING_LABELS[id].title}</div>
+                  <div className="text-slate-400 mt-0.5 leading-snug">{STAGING_LABELS[id].text}</div>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div>
             <div className="font-semibold text-slate-200 mb-2">Nhịp dựng</div>

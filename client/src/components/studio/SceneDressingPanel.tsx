@@ -1,5 +1,6 @@
 import React from 'react';
-import { Lightbulb, Trash2, Users } from 'lucide-react';
+import { Drama, Lightbulb, Trash2, Users } from 'lucide-react';
+import { findNarratorId, resolveStagingMode } from '@shared/director/storyCast';
 import { useShallow } from 'zustand/react/shallow';
 import { useStudioStore } from '../../store/useStudioStore';
 import type { AnimationId, CrowdGroup, EmotionId, HeldItemId, SceneLight, SceneLightKind } from '@shared/types';
@@ -46,8 +47,44 @@ export const SceneDressingPanel: React.FC = () => {
       if (l) fn(l);
     }, history);
 
+  const narratorId = findNarratorId(project);
+  const storyMode = resolveStagingMode(project) === 'story';
+  const castable = project.characters.filter((c) => c.id !== narratorId);
+  const cast = scene.cast ?? [];
+  const toggleCast = (id: string) =>
+    mutateProject((d) => {
+      const sc = d.scenes[idx];
+      const cur = sc.cast ?? [];
+      const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(-3);
+      if (next.length) sc.cast = next;
+      else delete sc.cast;
+    });
+
   return (
     <div className="space-y-2 rounded-lg border border-slate-800 p-2">
+      {storyMode && castable.length > 0 && (
+        <div className="space-y-1">
+          <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-300">
+            <Drama className="w-3.5 h-3.5" /> Nhân vật diễn
+          </span>
+          <div className="flex flex-wrap gap-1">
+            {castable.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => toggleCast(c.id)}
+                className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer ${
+                  cast.includes(c.id) ? 'border-violet-400 bg-violet-500/20 text-violet-100' : 'border-slate-700 text-slate-400 hover:border-slate-500'
+                }`}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-slate-500 leading-snug">
+            Luôn có mặt cả cảnh (tối đa 3). Ngoài ra Đạo diễn tự đưa lên người được nhắc trong lời kể. Dựng lại bằng Đạo diễn để áp dụng.
+          </p>
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-300">
           <Users className="w-3.5 h-3.5" /> Quần chúng

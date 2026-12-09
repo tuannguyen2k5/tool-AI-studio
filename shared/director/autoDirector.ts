@@ -8,6 +8,18 @@
  * giữ nguyên đạo cụ / chữ / động tác người dùng tự thêm.
  */
 import { stageSceneExtras } from './staging.js';
+import {
+  adoptExtraCharacters,
+  characterSide,
+  discoverFigures,
+  findNarratorId,
+  focusIsObject,
+  layoutCast,
+  planSceneCast,
+  resolveStagingMode,
+  storyPerformance,
+  type SceneCastPlan,
+} from './storyCast.js';
 import { isSameLocation, unjustifiedRepeatRatio } from '../utils/location.js';
 import type {
   ActionClip,
@@ -25,6 +37,7 @@ import type {
   TransitionType,
 } from '../types.js';
 import { PROP_CATALOG } from '../engine/props.js';
+import { isHostCharacter } from '../engine/renderFrame.js';
 import { CHARACTER_PRESETS } from '../engine/characters.js';
 import { NICHE_PACKS } from '../niches/nichePacks.js';
 import { diversifyProjectBackgrounds } from '../utils/backgroundDiversifier.js';
@@ -227,6 +240,27 @@ function countInterrupts(project: MovieProject): number {
   return Number((n / Math.max(0.25, dur / 60)).toFixed(1));
 }
 
+/** Diễn viên người dùng tự thêm trong Studio (giữ nguyên) */
+const USER_ACTOR_RE = /^(usr_|act_[0-9a-z]{6,}$)/;
+
+/**
+ * Chế độ tự diễn: diễn viên do AI viết kịch bản đặt sẵn (a1, act_0_1…) được chuyển thành danh sách diễn
+ * của cảnh (scene.cast) để Đạo diễn tự đứng vị trí; người dẫn thì rời sân khấu (lồng tiếng).
+ */
+function absorbScriptActors(project: MovieProject, scene: Scene, narratorId: string): void {
+  const script = scene.actors.filter((a) => !a.id.startsWith(DIRECTOR_PREFIX) && !USER_ACTOR_RE.test(a.id));
+  if (script.length === 0) return;
+  const cast = new Set(scene.cast ?? []);
+  for (const a of script) {
+    const def = project.characters.find((c) => c.id === a.characterId);
+    if (a.characterId !== narratorId && !isHostCharacter(a.characterId, def)) cast.add(a.characterId);
+    // Động tác viết cho diễn viên cũ vẫn khớp theo id nhân vật
+    for (const act of scene.actions) if (act.actorId === a.id) act.actorId = a.characterId;
+  }
+  scene.actors = scene.actors.filter((a) => !script.includes(a));
+  if (cast.size) scene.cast = [...cast];
+}
+
 /** Bảo đảm cảnh có ít nhất 1 diễn viên; trả về diễn viên chính (người dẫn). */
 function ensurePresenter(project: MovieProject, scene: Scene, aspect: AspectRatio): SceneActor {
   if (scene.actors.length > 0) {
@@ -344,20 +378,44 @@ function directScene(
   analysis: SceneAnalysis,
   prevScene: Scene | undefined,
   profile: IntensityProfile,
-  aspect: AspectRatio
+  aspect: AspectRatio,
+  story?: { plan: SceneCastPlan; carry: string[] }
 ): Omit<DirectorSceneReport, 'transition' | 'mood' | 'beats' | 'title' | 'sceneId'> {
   scene.texts = stripDirector(scene.texts);
   scene.props = stripDirector(scene.props);
   scene.actions = stripDirector(scene.actions);
   scene.actors = stripDirector(scene.actors);
 
-  const presenter = ensurePresenter(project, scene, aspect);
+  const vertical = aspect === '9:16';
+  // ---------- Diễn viên ----------
+  let presenter: SceneActor;
+  const castActors = new Map<string, SceneActor>();
+  if (story && story.plan.members.length > 0) {
+    for (const slot of layoutCast(project, story.plan.members, aspect)) {
+      const a: SceneActor = {
+        id: `${DIRECTOR_PREFIX}cast_${scene.id}_${slot.characterId}`,
+        characterId: slot.characterId,
+        x: round(slot.x),
+        y: round(slot.y),
+        scale: slot.scale,
+        flipX: slot.flipX,
+        emotion: 'neutral',
+        animation: 'idle',
+      };
+      scene.actors.push(a);
+      castActors.set(slot.characterId, a);
+    }
+    const firstFocus = story.plan.beats.find((b) => b.focus && castActors.has(b.focus))?.focus;
+    presenter = castActors.get(firstFocus ?? story.plan.members[0])!;
+  } else {
+    presenter = ensurePresenter(project, scene, aspect);
+  }
+  const storyMode = castActors.size > 0;
   // Dàn cảnh: quần chúng & nguồn sáng theo lời kể
   stageSceneExtras(project, scene, presenter, aspect);
-  const vertical = aspect === '9:16';
   const others = scene.actors.filter((a) => a.id !== presenter.id);
   // Hai người: đứng đối diện nhau
-  if (others.length > 0 && !vertical) {
+  if (!storyMode && others.length > 0 && !vertical) {
     presenter.flipX = presenter.x > others[0].x;
     others[0].flipX = others[0].x > presenter.x;
   }
@@ -367,63 +425,157 @@ function directScene(
   const beats = analysis.beats;
   const dur = scene.duration;
 
-  // Phía trống của khung để đặt đạo cụ
-  const propSideX = vertical ? 0.5 : presenter.x < 0.5 ? 0.7 : 0.3;
-  const propY = vertical ? 0.3 : 0.42;
+  // Phía trống của khung để đặt đạo cụ (2–3 người diễn: đạo cụ lơ lửng phía trên, giữa hai người)
+  const wideCast = storyMode && castActors.size >= 2;
+  const propSideX = vertical || wideCast ? 0.5 : presenter.x < 0.5 ? 0.7 : 0.3;
+  const propY = vertical ? 0.3 : wideCast ? 0.3 : 0.42;
 
   // ---------- Diễn xuất ----------
   const actions: ActionClip[] = [];
   const newLocation = !prevScene || prevScene.backgroundId !== scene.backgroundId;
-  const wasOnScreen = prevScene?.actors.some((a) => a.characterId === presenter.characterId) ?? false;
-  if (newLocation && !wasOnScreen && beats.length > 0) {
+  const characterSideOf = (id: string) => {
+    const c = project.characters.find((x) => x.id === id);
+    return c ? characterSide(c) : 'ally';
+  };
+  const actorOf = (characterId?: string) => (characterId ? scene.actors.find((a) => a.characterId === characterId) : undefined);
+  /** Lúc diễn viên đã đứng vào vị trí (sau khi bước vào) */
+  const readyAt = new Map<string, number>();
+  const walkIn = (a: SceneActor, start: number, key: string) => {
+    const fromX = a.x < 0.5 ? -0.15 : 1.15;
+    // Bước vào đủ chậm để thấy bước chân (≤ ~0.45 khung/giây), không lướt
+    const duration = Number(Math.min(1.8, Math.max(1, Math.abs(a.x - fromX) / 0.45)).toFixed(2));
     actions.push({
-      id: `${DIRECTOR_PREFIX}enter_${scene.id}`,
-      actorId: presenter.id,
+      id: `${DIRECTOR_PREFIX}enter_${scene.id}${key}`,
+      actorId: a.id,
       animation: 'walk',
-      emotion: 'happy',
-      startTime: 0,
-      // Bước vào đủ chậm để thấy bước chân (≤ ~0.45 khung/giây), không lướt
-      duration: Number(Math.min(1.8, Math.max(1, Math.abs(presenter.x - (presenter.x < 0.5 ? -0.15 : 1.15)) / 0.45)).toFixed(2)),
-      fromX: presenter.x < 0.5 ? -0.15 : 1.15,
+      emotion: storyMode ? 'determined' : 'happy',
+      startTime: round(start),
+      duration,
+      fromX,
+    });
+    readyAt.set(a.id, start + duration);
+  };
+
+  if (storyMode) {
+    for (const [cid, a] of castActors) {
+      const t = story!.plan.enterAt[cid] ?? 0;
+      if (t === 0 && story!.carry.includes(cid)) continue; // cùng địa điểm, đã đứng sẵn từ cảnh trước
+      if (t === 0 && !newLocation && prevScene?.actors.some((x) => x.characterId === cid)) continue;
+      if (beats.length > 0) walkIn(a, t, `_${cid}`);
+    }
+    beats.forEach((b, i) => {
+      const bc = story!.plan.beats[i];
+      const focus = actorOf(bc?.focus);
+      if (!focus) return;
+      const start = Math.max(b.start, readyAt.get(focus.id) ?? 0);
+      const len = b.end - start;
+      if (len < 0.3) return;
+      let perf: { animation: ActionClip['animation']; emotion: ActionClip['emotion']; holding?: ActionClip['holding']; other?: ActionClip['emotion'] };
+      if (bc.speaker === focus.characterId) perf = { animation: 'talk', emotion: b.emotion === 'neutral' ? 'determined' : b.emotion };
+      else {
+        const rule = storyPerformance(b.text);
+        const ai = b.fromAi && b.animation !== 'talk' ? { animation: b.animation, emotion: b.emotion } : undefined;
+        // Người dẫn đang kể (lồng tiếng) → nhân vật không "nói", chỉ diễn
+        // Luật theo động từ của truyện đi trước; gợi ý AI (viết cho người dẫn) chỉ lấp chỗ trống
+        perf = rule ?? ai ?? { animation: 'idle', emotion: b.emotion };
+        // "Quân giặc tức giận": đám đông hành động, nhân vật chính đứng vững
+        if (rule?.groupSubject) perf = { animation: 'idle', emotion: characterSideOf(focus.characterId) === 'enemy' ? rule.emotion : 'determined' };
+        // Người lấy nét là đối tượng bị tác động ("dụ ông", "bắt ông") → phản ứng thay vì làm hành động
+        if (!bc.named && rule && focusIsObject(b.text)) perf = { animation: 'idle', emotion: rule.other ?? 'determined' };
+      }
+      const strong = ['shock', 'celebrate', 'wave', 'jump', 'clap', 'shrug', 'dance', 'facepalm', 'walk', 'run', 'point', 'raise', 'bow'].includes(perf.animation);
+      const first = strong ? Math.min(len, perf.animation === 'bow' ? 2.2 : 1.8) : len;
+      actions.push({
+        id: `${DIRECTOR_PREFIX}act_${scene.id}_${i}`,
+        actorId: focus.id,
+        animation: perf.animation,
+        emotion: perf.emotion,
+        ...(perf.holding ? { holding: perf.holding } : {}),
+        startTime: round(start),
+        duration: round(first),
+      });
+      if (strong && len - first > 0.3) {
+        actions.push({
+          id: `${DIRECTOR_PREFIX}act_${scene.id}_${i}b`,
+          actorId: focus.id,
+          animation: bc.speaker === focus.characterId ? 'talk' : perf.animation === 'bow' ? 'bow' : 'idle',
+          emotion: perf.emotion,
+          ...(perf.holding ? { holding: perf.holding } : {}),
+          startTime: round(start + first),
+          duration: round(len - first),
+        });
+      }
+      // Người đối diện phản ứng
+      if (perf.other) {
+        const reactors = [...new Set([...bc.cast.slice(1), ...castActors.keys()])];
+        for (const cid of reactors) {
+          const o = actorOf(cid);
+          if (!o || o.id === focus.id || (readyAt.get(o.id) ?? 0) > start + 0.2) continue;
+          // Cùng phe: chung cảm xúc với người đang diễn; phe kia: phản ứng ngược lại
+          const feel = characterSideOf(cid) === characterSideOf(focus.characterId) ? perf.emotion : perf.other;
+          actions.push({
+            id: `${DIRECTOR_PREFIX}react_${scene.id}_${i}_${cid}`,
+            actorId: o.id,
+            animation: feel === 'angry' || feel === 'worried' ? 'shock' : 'idle',
+            emotion: feel,
+            startTime: round(start + 0.25),
+            duration: round(Math.max(0.4, Math.min(1.6, len - 0.25))),
+          });
+          const rest = len - 0.25 - 1.6;
+          if (rest > 0.4) {
+            actions.push({
+              id: `${DIRECTOR_PREFIX}react_${scene.id}_${i}_${cid}b`,
+              actorId: o.id,
+              animation: 'idle',
+              emotion: feel,
+              startTime: round(start + 1.85),
+              duration: round(rest),
+            });
+          }
+        }
+      }
+    });
+  } else {
+    const wasOnScreen = prevScene?.actors.some((a) => a.characterId === presenter.characterId) ?? false;
+    if (newLocation && !wasOnScreen && beats.length > 0) walkIn(presenter, 0, '');
+    const actStart = actions.length > 0 ? actions[0].duration : 0;
+    beats.forEach((b, i) => {
+      const start = Math.max(b.start, actStart);
+      const len = b.end - start;
+      if (len < 0.3) return;
+      const strong = ['shock', 'celebrate', 'wave', 'jump', 'clap', 'shrug', 'dance', 'facepalm'].includes(b.animation);
+      const first = strong ? Math.min(len, 1.6) : len;
+      actions.push({
+        id: `${DIRECTOR_PREFIX}act_${scene.id}_${i}`,
+        actorId: presenter.id,
+        animation: b.animation,
+        emotion: b.emotion,
+        startTime: round(start),
+        duration: round(first),
+      });
+      if (strong && len - first > 0.3) {
+        actions.push({
+          id: `${DIRECTOR_PREFIX}act_${scene.id}_${i}b`,
+          actorId: presenter.id,
+          animation: 'talk',
+          emotion: b.emotion,
+          startTime: round(start + first),
+          duration: round(len - first),
+        });
+      }
+      // Người nghe phản ứng ở khoảnh khắc mạnh
+      if (others[0] && (b.type === 'reveal' || b.type === 'number' || b.type === 'warning')) {
+        actions.push({
+          id: `${DIRECTOR_PREFIX}react_${scene.id}_${i}`,
+          actorId: others[0].id,
+          animation: b.type === 'warning' ? 'think' : 'shock',
+          emotion: b.type === 'warning' ? 'worried' : 'surprised',
+          startTime: round(start + 0.25),
+          duration: round(Math.min(1.4, len)),
+        });
+      }
     });
   }
-  const actStart = actions.length > 0 ? actions[0].duration : 0;
-  beats.forEach((b, i) => {
-    const start = Math.max(b.start, actStart);
-    const len = b.end - start;
-    if (len < 0.3) return;
-    const strong = ['shock', 'celebrate', 'wave', 'jump', 'clap', 'shrug', 'dance', 'facepalm'].includes(b.animation);
-    const first = strong ? Math.min(len, 1.6) : len;
-    actions.push({
-      id: `${DIRECTOR_PREFIX}act_${scene.id}_${i}`,
-      actorId: presenter.id,
-      animation: b.animation,
-      emotion: b.emotion,
-      startTime: round(start),
-      duration: round(first),
-    });
-    if (strong && len - first > 0.3) {
-      actions.push({
-        id: `${DIRECTOR_PREFIX}act_${scene.id}_${i}b`,
-        actorId: presenter.id,
-        animation: 'talk',
-        emotion: b.emotion,
-        startTime: round(start + first),
-        duration: round(len - first),
-      });
-    }
-    // Người nghe phản ứng ở khoảnh khắc mạnh
-    if (others[0] && (b.type === 'reveal' || b.type === 'number' || b.type === 'warning')) {
-      actions.push({
-        id: `${DIRECTOR_PREFIX}react_${scene.id}_${i}`,
-        actorId: others[0].id,
-        animation: b.type === 'warning' ? 'think' : 'shock',
-        emotion: b.type === 'warning' ? 'worried' : 'surprised',
-        startTime: round(start + 0.25),
-        duration: round(Math.min(1.4, len)),
-      });
-    }
-  });
   scene.actions.push(...actions);
 
   // ---------- Đạo cụ ----------
@@ -523,38 +675,57 @@ function directScene(
   scene.texts.push(...texts);
 
   // ---------- Góc máy ----------
-  const shots = buildShots(scene, beats, presenter, others, scene.props, profile, aspect, newLocation);
+  // Lấy nét: chế độ tự diễn theo người đang hành động trong câu; người dẫn thì luôn là người dẫn
+  const visibleAt = (a: SceneActor, t: number) => (readyAt.get(a.id) ?? 0) - 0.6 <= t;
+  const focusAt = (b?: Beat): ShotFocus => {
+    if (!storyMode || !b) return { main: presenter, partner: others[0] };
+    const bc = story!.plan.beats[beats.indexOf(b)];
+    const main = actorOf(bc?.focus) ?? presenter;
+    const partner =
+      bc?.cast.map((id) => actorOf(id)).find((a) => a && a.id !== main.id && visibleAt(a, b.start)) ??
+      [...castActors.values()].find((a) => a.id !== main.id && visibleAt(a, b.start));
+    return { main, partner };
+  };
+  const shots = buildShots(scene, beats, focusAt, scene.props, profile, aspect, newLocation);
   scene.shots = shots;
 
   return { shots: shots.length, texts: texts.length, props: props.length, actions: actions.length };
 }
 
 type Framing = 'wide' | 'medium' | 'close' | 'two' | 'prop';
+interface ShotFocus {
+  main: SceneActor;
+  partner?: SceneActor;
+}
 
 function buildShots(
   scene: Scene,
   beats: Beat[],
-  presenter: SceneActor,
-  others: SceneActor[],
+  focusAt: (b?: Beat) => ShotFocus,
   props: PropClip[],
   profile: IntensityProfile,
   aspect: AspectRatio,
   establish: boolean
 ): CameraShot[] {
   const dur = scene.duration;
-  const head = actorFocus(presenter, aspect, 'head');
-  const chest = actorFocus(presenter, aspect, 'chest');
-  const two = others[0]
-    ? (() => {
-        const o = actorFocus(others[0], aspect, 'chest');
-        return { x: (chest.x + o.x) / 2, y: (chest.y + o.y) / 2 };
-      })()
-    : null;
+  const geom = (b?: Beat) => {
+    const { main, partner } = focusAt(b);
+    const chest = actorFocus(main, aspect, 'chest');
+    const o = partner ? actorFocus(partner, aspect, 'chest') : null;
+    return {
+      main,
+      head: actorFocus(main, aspect, 'head'),
+      chest,
+      two: o ? { x: (chest.x + o.x) / 2, y: (chest.y + o.y) / 2 } : null,
+    };
+  };
+  let lastMain: string | undefined;
 
   const shots: CameraShot[] = [];
   let last: Framing | null = null;
 
   const frameFor = (f: Framing, b?: Beat, t0?: number): Omit<CameraShot, 'startTime' | 'duration'> => {
+    const { main: presenter, head, chest, two } = geom(b);
     switch (f) {
       case 'wide':
         return { zoomFrom: 1, zoomTo: 1.05, focusX: 0.5, focusY: 0.5, ease: 'smooth', label: 'Toàn cảnh' };
@@ -624,6 +795,11 @@ function buildShots(
 
   const choose = (b: Beat | undefined, t0: number, part: number): Framing => {
     if (!b) return last === 'wide' ? 'medium' : 'wide';
+    const { main, two } = geom(b);
+    // Đổi người diễn → cắt sang người đó (góc trung/cận, kiểu đối đáp)
+    const switched = part === 0 && lastMain !== undefined && lastMain !== main.id;
+    lastMain = main.id;
+    if (switched && !b.cameraHint) return last === 'close' ? 'medium' : b.type === 'reveal' || b.type === 'warning' ? 'close' : 'medium';
     const propNow = props.some((p) => t0 >= p.startTime - 0.2 && t0 < p.startTime + 0.6);
     // Góc máy AI đề xuất được dùng cho đoạn đầu của câu; các đoạn sau xen kẽ theo quy tắc
     if (part === 0 && b.cameraHint) {
@@ -723,11 +899,28 @@ export function directProject(
   });
   const reports: DirectorSceneReport[] = [];
   let lastFancy: TransitionType | undefined;
+  // Nhân vật tự diễn: người dẫn lồng tiếng, nhân vật trong truyện lên sân khấu
+  const staging = resolveStagingMode(input);
+  const narratorId = findNarratorId(project);
+  if (staging === 'story') {
+    adoptExtraCharacters(project, input.director?.aiPlan?.extraCharacters);
+    discoverFigures(project, narratorId);
+  }
+  let carry: string[] = [];
+  let recent: string | undefined;
 
   project.scenes.forEach((scene, i) => {
     if (scene.id === BRAND_OUTRO_ID) return; // màn kết thương hiệu giữ nguyên
     const prev = i > 0 ? project.scenes[i - 1] : undefined;
-    const r = directScene(project, scene, i, analyses[i], prev, profile, aspect);
+    let story: { plan: SceneCastPlan; carry: string[] } | undefined;
+    if (staging === 'story' && scene.id !== 'short_cta') {
+      absorbScriptActors(project, scene, narratorId);
+      const stay = prev && isSameLocation(prev, scene) ? carry : [];
+      story = { plan: planSceneCast(project, scene, analyses[i].beats, narratorId, stay, recent), carry: stay };
+      recent = story.plan.lastFocus;
+    }
+    const r = directScene(project, scene, i, analyses[i], prev, profile, aspect, story);
+    carry = story?.plan.members ?? [];
     removeSuppressed(scene, suppressed);
     const own = (list: DirectedItem[]) => list.filter((x) => x.id.startsWith(DIRECTOR_PREFIX)).length;
     r.texts = own(scene.texts);
@@ -761,6 +954,7 @@ export function directProject(
     signatures: collectSignatures(project),
     suppressed: [...suppressed],
     ...(input.director?.aiPlan ? { aiPlan: input.director.aiPlan } : {}),
+    ...(input.director?.staging ? { staging: input.director.staging } : {}),
   };
   project.updatedAt = new Date().toISOString();
 

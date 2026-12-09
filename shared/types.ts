@@ -172,6 +172,10 @@ export interface CharacterDef {
   faceDetails?: FaceDetailId[];
   /** Màu quần (mặc định: tối hơn màu áo) */
   pantsColor?: string;
+  /** Tên gọi khác / danh xưng để nhận ra nhân vật trong lời kể (vd "Quang Trung", "vua Quang Trung") */
+  aliases?: string[];
+  /** Phe trong truyện: ta (đứng trái) / địch (đứng phải, đối mặt) / trung lập */
+  side?: CharacterSide;
   voiceId: string;
   voiceRate: number;   // 0.75..1.4
   voicePitch: number;  // -20..20 (Hz/percent offset)
@@ -493,6 +497,8 @@ export interface Scene {
   lights?: SceneLight[];
   /** Độ tối phần ngoài quầng sáng 0..1 (mặc định theo giờ trong ngày) */
   darkness?: number;
+  /** Nhân vật diễn trong trường đoạn (chế độ "Nhân vật tự diễn") — luôn có mặt cả cảnh */
+  cast?: string[];
 }
 
 export type LocationMatchConfidence = 'high' | 'medium' | 'low';
@@ -631,9 +637,16 @@ export interface CaptionConfig {
 }
 export type DirectorIntensity = 'calm' | 'balanced' | 'energetic';
 
+export type CharacterSide = 'ally' | 'enemy' | 'neutral';
+
+/** presenter = người dẫn đứng kể; story = nhân vật trong truyện tự diễn, người dẫn lồng tiếng ngoài khung */
+export type StagingMode = 'presenter' | 'story';
+
 export interface DirectorSettings {
   enabled: boolean;
   intensity: DirectorIntensity;
+  /** Cách dàn dựng (mặc định: kênh lịch sử = story, còn lại = presenter) */
+  staging?: StagingMode;
   lastRunAt?: string;
   /** Dấu vân tay nội dung mỗi mục Đạo diễn tạo (id → chữ ký) — để nhận ra mục người dùng đã sửa tay */
   signatures?: Record<string, string>;
@@ -662,10 +675,24 @@ export interface AiBeatHint {
   animation?: AnimationId;
   /** Mô tả hình ảnh AI hình dung (hiển thị cho người dùng) */
   visual?: string;
+  /** Nhân vật có mặt trên sân khấu ở câu này (id), người đầu tiên là người đang hành động */
+  cast?: string[];
+}
+
+/** Nhân vật AI đề xuất thêm để diễn (dựng từ một nhân vật mẫu) */
+export interface AiExtraCharacter {
+  id: string;
+  name: string;
+  role: string;
+  baseId: string;
+  side?: CharacterSide;
+  aliases?: string[];
 }
 
 export interface AiShotPlan {
   generatedAt: string;
+  /** Nhân vật được nhắc trong truyện mà dự án chưa có — Đạo diễn tự thêm khi dựng */
+  extraCharacters?: AiExtraCharacter[];
   scenes: Record<string, AiBeatHint[]>;
 }
 
