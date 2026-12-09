@@ -811,6 +811,27 @@ function drawCharacterInner(
     leftArmAngle = -1.0;
     leanAngle = 0.09;
     headDrop = 0.006;
+  } else if (anim === 'hug') {
+    // Hai tay vòng ra trước ôm lấy người đối diện, đung đưa nhẹ
+    const sway = Math.sin(t * 2.2);
+    rightArmAngle = -1.62 + sway * 0.05;
+    leftArmAngle = -1.42 + sway * 0.05;
+    backArmInFront = true;
+    leanAngle = 0.13 + sway * 0.02;
+    headTilt = 0.08;
+    headDrop = 0.008;
+  } else if (anim === 'handshake') {
+    // Tay phải đưa ra trước, lắc lên xuống
+    rightArmAngle = -1.22 + Math.sin(t * 10) * 0.13;
+    leftArmAngle = 0.22;
+    leanAngle = 0.05;
+    bobY = Math.sin(t * 10) * u * 0.004;
+  } else if (anim === 'comfort') {
+    // Tay đặt lên vai người bên cạnh, nghiêng đầu dịu dàng
+    rightArmAngle = -1.78 + Math.sin(t * 2.6) * 0.05;
+    leftArmAngle = 0.18;
+    leanAngle = 0.07;
+    headTilt = 0.1;
   } else if (anim === 'facepalm') {
     rightArmAngle = 2.92 + Math.sin(t * 3) * 0.04;
     leftArmAngle = 0.12;

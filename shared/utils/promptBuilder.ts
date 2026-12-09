@@ -328,7 +328,7 @@ const STORY_CAST_HINT = `- NHÂN VẬT TỰ DIỄN (phim kể chuyện/lịch s�
   • "characters" phải có MỌI nhân vật chính đang hành động trong truyện (cả phe địch), mỗi người: "presetId" (nhân vật mẫu gần nhất: ${CHARACTER_PRESETS.map((p) => p.id).join(', ')}), "side": "ally|enemy|neutral", "aliases": ["danh xưng + tên", "tên gọi khác"] để nhận ra họ trong lời kể.
   • "actors" của mỗi scene là nhân vật trong truyện có mặt ở trường đoạn đó (không đặt người dẫn, trừ cảnh mở đầu gây tò mò và cảnh kêu gọi cuối).
   • Câu NÓI TRỰC TIẾP của nhân vật (lời thề, câu nói nổi tiếng, đối đáp) tách thành dialogue riêng với "characterId" của chính nhân vật đó và "to": id người nghe — họ sẽ tự nói bằng giọng riêng, người nghe quay sang phản ứng.
-  • Đừng để cả phim chỉ một người kể: ở các khoảnh khắc đối mặt / ra lệnh / dụ hàng / bàn kế, cho nhân vật đối đáp 2–4 lượt ngắn (≤ 18 từ/lượt, đúng xưng hô thời đại, không thêm năm/con số mới).`;
+  • Đừng để cả phim chỉ một người kể: ở các khoảnh khắc đối mặt / ra lệnh / dụ hàng / bàn kế, cho nhân vật đối đáp 2–4 lượt ngắn (≤ 18 từ/lượt, xưng hô đúng thời đại/quan hệ — lịch sử: ta/ngươi; đời thường: mẹ/con, anh/em…, không thêm năm/con số mới). Truyện đời thường: nhân vật là người trong truyện (mẹ, con, bạn…), cho họ ôm, an ủi, cãi nhau, bắt tay khi lời kể có những việc đó.`;
 
 const DRESSING_HINT = `- Tùy chọn dàn cảnh trong mỗi scene (chỉ thêm khi lời kể thật sự nói tới):
   • "crowd": [{"characterId": "linh_tay_son", "count": 5, "x0": 0.45, "x1": 0.92, "y": 0.8, "animation": "pull", "emotions": ["determined","angry"], "holding": "spear", "ropeToX": 1.05}] — đoàn quân/dân làng cùng làm một việc (ropeToX: kéo dây tới vật ở điểm x).

@@ -99,15 +99,22 @@ export function buildDramatizePrompt(project: MovieProject): string {
   const bases = castableBases()
     .map((b) => b.id)
     .join(', ');
-  return `Bạn là biên kịch phim hoạt hình lịch sử/kể chuyện "${p.title}". Hiện phim chủ yếu là người dẫn kể một chiều — người xem dễ chán.
-Hãy KỊCH HÓA: chọn 3–6 khoảnh khắc có xung đột hoặc cảm xúc mạnh nhất (đối mặt, dụ hàng, ra lệnh, bàn kế, trước giờ xuất trận, lúc chiến thắng…)
+  const history = p.niche === 'history';
+  const moments = history
+    ? 'đối mặt, dụ hàng, ra lệnh, bàn kế, trước giờ xuất trận, lúc chiến thắng…'
+    : 'cãi nhau, hiểu lầm, xin lỗi, an ủi, thú nhận, chia tay, đoàn tụ, lúc quyết định…';
+  const address = history
+    ? 'đúng xưng hô thời đại (ta/ngươi, trẫm/khanh, bẩm…)'
+    : 'xưng hô đời thường đúng quan hệ (mẹ/con, anh/em, tớ/cậu, cháu/bà…), nói như người thật, có cảm xúc';
+  return `Bạn là biên kịch phim hoạt hình ${history ? 'lịch sử' : 'kể chuyện'} "${p.title}". Hiện phim chủ yếu là người dẫn kể một chiều — người xem dễ chán.
+Hãy KỊCH HÓA: chọn 3–6 khoảnh khắc có xung đột hoặc cảm xúc mạnh nhất (${moments})
 và viết một cuộc đối đáp NGẮN giữa các nhân vật, chèn ngay sau câu kể dẫn tới khoảnh khắc đó.
 
 NHÂN VẬT CÓ THỂ NÓI:
 ${chars || '  (chưa có — hãy đề xuất trong "newCharacters")'}
 
 LUẬT:
-- Mỗi cuộc đối đáp 2–${MAX_LINES} lượt, xen kẽ người nói; mỗi lượt ≤ ${MAX_WORDS - 4} từ, đọc lên tự nhiên, đúng xưng hô thời đại (ta/ngươi, trẫm/khanh, bẩm…).
+- Mỗi cuộc đối đáp 2–${MAX_LINES} lượt, xen kẽ người nói; mỗi lượt ≤ ${MAX_WORDS - 4} từ, đọc lên tự nhiên, ${address}.
 - "to" là người được nói tới (phải là nhân vật khác trong danh sách).
 - KHÔNG thêm sự kiện, tên, năm, con số, địa danh mới; không mâu thuẫn lời kể. Câu nói nổi tiếng có thật thì dùng đúng nguyên văn,
   nhưng KHÔNG lặp lại câu đã có sẵn trong kịch bản.

@@ -220,3 +220,58 @@ describe('kịch hóa — chặn câu lặp & chữ chồng', () => {
     expect(sc.props.some((x) => x.id === 'dir_prop_s0_1')).toBe(false);
   });
 });
+
+describe('kênh Truyện / Tâm lý: nhân vật đời thường', () => {
+  const familyProject = () => {
+    const p = storyProject([
+      [{ text: 'Tối hôm ấy, cậu bé Nam về nhà rất muộn. Người mẹ đã ngồi chờ bên mâm cơm nguội.' }, { text: 'Mẹ quát lớn, hai mẹ con cãi nhau to tiếng.' }],
+      [{ text: 'Nam đưa cho mẹ tấm thiệp tự vẽ.' }, { text: 'Người mẹ bật khóc, rồi ôm chầm lấy con trong nước mắt.' }],
+      [{ text: 'Sáng hôm sau, cô giáo Lan bắt tay Nam. Thấy bạn Minh buồn bã, Nam vỗ vai an ủi bạn.' }],
+    ]);
+    p.niche = 'story';
+    p.characters = p.characters.filter((c) => c.id === 'mc_dan_chuyen');
+    p.scenes[2].location = 'Cổng trường';
+    return p;
+  };
+
+  it('kênh Truyện & Tâm lý mặc định Nhân vật tự diễn', async () => {
+    const { resolveStagingMode } = await import('../shared/director/storyCast');
+    const p = familyProject();
+    expect(resolveStagingMode(p)).toBe('story');
+    expect(resolveStagingMode({ ...p, niche: 'psychology' })).toBe('story');
+    expect(resolveStagingMode({ ...p, niche: 'finance' })).toBe('presenter');
+  });
+
+  it('nhận danh xưng + tên và vai không tên, đoán giới tính / tuổi', () => {
+    const out = directProject(familyProject()).project;
+    const by = (id: string) => out.characters.find((c) => c.id === id);
+    expect(by('fig_nam')).toMatchObject({ gender: 'male', age: 'child' });
+    expect(by('fig_lan')).toMatchObject({ gender: 'female', age: 'adult' });
+    expect(by('fig_minh')?.age).toBe('child');
+    expect(by('fig_nguoi_me')).toMatchObject({ gender: 'female', aliases: expect.arrayContaining(['mẹ']) });
+  });
+
+  it('dựng cãi nhau, trao thiệp, ôm, bắt tay, an ủi đúng người', () => {
+    const out = directProject(familyProject()).project;
+    const acts = out.scenes.flatMap((s) => s.actions).filter((a) => a.id.includes('_int_'));
+    const of = (anim: string) => acts.filter((a) => a.animation === anim).map((a) => a.actorId.replace(/^dir_cast_s\d_/, ''));
+    expect(of('point')).toEqual(expect.arrayContaining(['fig_nguoi_me', 'fig_nam']));
+    expect(of('give')).toContain('fig_nam');
+    expect(of('hug').sort()).toEqual(['fig_nam', 'fig_nguoi_me']);
+    expect(of('handshake')[0]).toBe('fig_lan');
+    expect(of('comfort')).toEqual(['fig_nam']);
+    expect(acts.find((a) => a.animation === 'comfort')?.lookAt).toContain('fig_minh');
+    expect(acts.find((a) => a.animation === 'hug')?.emotion).toBe('sad');
+  });
+
+  it('không nhầm "ôm mặt", "tôm" thành ôm nhau', () => {
+    expect(detectInteraction('Cô ôm mặt khóc.')).toBeUndefined();
+    expect(detectInteraction('Mẹ nấu canh tôm cho con.')).toBeUndefined();
+    expect(detectInteraction('Hai chị em ôm nhau.')?.kind).toBe('hug');
+  });
+
+  it('người nghe cùng phe bị trách thì buồn, được khen thì vui', () => {
+    expect(listenerReaction('Sao con về muộn thế hả?', true).emotion).toBe('sad');
+    expect(listenerReaction('Mẹ thương con lắm.', true)).toEqual({ animation: 'nod', emotion: 'happy' });
+  });
+});

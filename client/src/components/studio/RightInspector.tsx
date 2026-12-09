@@ -78,6 +78,9 @@ const ANIMATIONS: { id: AnimationId; label: string }[] = [
   { id: 'kneel', label: 'Quỳ' },
   { id: 'strike', label: 'Chém' },
   { id: 'give', label: 'Trao đồ' },
+  { id: 'hug', label: 'Ôm' },
+  { id: 'handshake', label: 'Bắt tay' },
+  { id: 'comfort', label: 'Vỗ vai an ủi' },
 ];
 
 export const RightInspector: React.FC = () => {

@@ -11,6 +11,7 @@ import type {
   AiExtraCharacter,
   AnimationId,
   AspectRatio,
+  CharacterAge,
   CharacterDef,
   CharacterSide,
   EmotionId,
@@ -23,13 +24,16 @@ import { CHARACTER_PRESETS, getCharacterPreset } from '../engine/characters.js';
 import { isHostCharacter } from '../engine/renderFrame.js';
 import type { Beat } from './scriptAnalyzer.js';
 
+/** Kênh mặc định "Nhân vật tự diễn": lịch sử, truyện (cổ tích, ngụ ngôn, đời thường), tâm lý (tình huống giữa người với người) */
+export const STORY_NICHES: string[] = ['history', 'story', 'psychology'];
+
 export const STAGING_LABELS: Record<StagingMode, { title: string; text: string }> = {
   story: { title: 'Nhân vật tự diễn', text: 'Nhân vật trong truyện lên sân khấu diễn theo lời kể, người dẫn lồng tiếng ngoài khung' },
   presenter: { title: 'Người dẫn đứng kể', text: 'Người dẫn đứng trên hình kể chuyện, minh họa bằng đạo cụ' },
 };
 
 export function resolveStagingMode(project: MovieProject): StagingMode {
-  return project.director?.staging ?? (project.niche === 'history' ? 'story' : 'presenter');
+  return project.director?.staging ?? (STORY_NICHES.includes(project.niche) ? 'story' : 'presenter');
 }
 
 /** Id người dẫn (lồng tiếng): 'narrator' hoặc nhân vật dẫn chuyện nói nhiều nhất */
@@ -63,8 +67,9 @@ export function mentionTerms(c: CharacterDef): string[] {
     // "Trần Bình Trọng" → cũng nhận "Bình Trọng"; "Nguyễn Huệ" giữ nguyên
     if (words.length >= 3) terms.add(fold(words.slice(-2).join(' ')));
   }
-  for (const a of c.aliases ?? []) if (a.trim().length >= 3) terms.add(fold(a.trim()));
-  return [...terms].filter((t) => t.length >= 3);
+  // Bí danh có thể ngắn ("mẹ", "bố") — nhân vật vai trò đời thường được nhận bằng chính từ đó
+  const aliases = (c.aliases ?? []).map((a) => fold(a.trim())).filter((a) => a.length >= 2);
+  return [...[...terms].filter((t) => t.length >= 3), ...aliases.filter((a) => !terms.has(a))];
 }
 
 const isLetter = (ch: string | undefined) => !!ch && /\p{L}/u.test(ch);
@@ -128,6 +133,16 @@ const ACT_RULES: { re: RegExp; p: Performance }[] = [
   { re: /(hành quân|tiến quân|xuất quân|cưỡi ngựa|lên đường|tiến về)/, p: { animation: 'walk', emotion: 'determined', holding: 'flag' } },
   { re: /(lên ngôi|đăng quang|xưng đế|xưng vương)/, p: { animation: 'raise', emotion: 'happy' } },
   { re: /(tuyên bố|hô lớn|thét|quát|tuyên chiến|khẳng định|dõng dạc)/, p: { animation: 'point', emotion: 'determined' } },
+  // Đời thường (truyện, tâm lý)
+  { re: /(bật khóc|òa khóc|khóc nức nở|nức nở|rơi nước mắt|khóc)/, p: { animation: 'bow', emotion: 'sad', other: 'worried' } },
+  { re: /(ôm mặt|xấu hổ|ngượng ngùng|hối hận|ân hận)/, p: { animation: 'facepalm', emotion: 'sad', other: 'worried' } },
+  { re: /(thở dài|buồn bã|thất vọng|chán nản|cô đơn|tủi thân|mệt mỏi|kiệt sức)/, p: { animation: 'think', emotion: 'sad', other: 'worried' } },
+  { re: /(ngạc nhiên|sững sờ|bất ngờ|giật mình|choáng váng|không tin nổi)/, p: { animation: 'shock', emotion: 'surprised' } },
+  { re: /(mỉm cười|cười tươi|bật cười|hạnh phúc|rạng rỡ|hớn hở|reo lên|nhảy cẫng)/, p: { animation: 'celebrate', emotion: 'happy', other: 'happy' } },
+  { re: /(vẫy tay|chào|gọi lớn)/, p: { animation: 'wave', emotion: 'happy' } },
+  { re: /(đọc sách|học bài|ôn bài|làm bài|chăm chỉ học)/, p: { animation: 'hold', emotion: 'thinking', holding: 'book' } },
+  { re: /(nhún vai|mặc kệ|thờ ơ|không quan tâm)/, p: { animation: 'shrug', emotion: 'neutral', other: 'sad' } },
+  { re: /(đi làm|đi học|về nhà|bước vào|bước ra|rời đi|bỏ đi)/, p: { animation: 'walk', emotion: 'neutral' } },
 ];
 
 const GROUP_SUBJECT = /(quân giặc|giặc|quân địch|kẻ thù|quân \p{L}+|lính \p{L}+|tướng giặc|tàn quân|chúng|bọn \p{L}+|dân chúng|muôn dân|người dân|cả nước)\s+(\p{L}+\s+){0,3}$/u;
@@ -188,7 +203,7 @@ export interface SceneCastPlan {
 export const MAX_CAST = 3;
 
 /** Từ chỉ lại người vừa nhắc */
-const REF_RE = /(^|[^\p{L}])(ông|ngài|chàng|nàng|ông ấy|bà ấy|vị (?:tướng|vua|danh tướng|anh hùng|chủ tướng|tướng trẻ)|người anh hùng|vị ấy)([^\p{L}]|$)/u;
+const REF_RE = /(^|[^\p{L}])(ông|ngài|chàng|nàng|ông ấy|bà ấy|vị (?:tướng|vua|danh tướng|anh hùng|chủ tướng|tướng trẻ)|người anh hùng|vị ấy|anh ấy|chị ấy|cô ấy|cậu ấy|em ấy|cô bé|cậu bé|hắn|thằng bé|con bé)([^\p{L}]|$)/u;
 /** Câu nói với người xem (kêu gọi, hỏi khán giả) → người dẫn ra mặt */
 const AUDIENCE_RE = /(các bạn|bạn có|bạn nghĩ|bạn ấn tượng|theo bạn|hãy để lại|bình luận|đăng ký|theo dõi kênh|nhấn like|bấm theo dõi|xem tiếp|tập sau)/u;
 
@@ -226,7 +241,8 @@ export function planSceneCast(
   const add = (id: string, t: number) => {
     if (!known(id) || busy.has(id) || members.includes(id) || members.length >= MAX_CAST) return;
     members.push(id);
-    enterAt[id] = t < 0.6 ? 0 : t;
+    // Người đã đứng ở cùng địa điểm cảnh trước thì vẫn ở đó, không bước vào lại
+    enterAt[id] = t < 0.6 || carry.includes(id) ? 0 : t;
   };
   for (const id of base) add(id, 0);
 
@@ -289,13 +305,13 @@ export function planSceneCast(
 }
 
 /** Câu có người lấy nét là ĐỐI TƯỢNG của hành động ("dụ ông", "bắt ông") */
-const OBJECT_RE = /(dụ|mời|bắt|tra tấn|giết|ép|khuyên|phong|ban cho|hứa|dụ dỗ|mua chuộc|chiêu dụ|vây|trói|giam|lừa)\s+(ông|ngài|chàng|nàng|bà|ông ta|vị tướng)([^\p{L}]|$)/u;
+const OBJECT_RE = /(dụ|mời|bắt|tra tấn|giết|ép|khuyên|phong|ban cho|hứa|dụ dỗ|mua chuộc|chiêu dụ|vây|trói|giam|lừa)\s+(ông|ngài|chàng|nàng|bà|ông ta|vị tướng|anh ấy|chị ấy|cô ấy|cậu ấy|em ấy|cô bé|cậu bé)([^\p{L}]|$)/u;
 export function focusIsObject(text: string): boolean {
   return OBJECT_RE.test(fold(text));
 }
 
 const TITLE_FIGURE_RE =
-  /(thái tử|hoàng đế|vua|chúa|đại tướng|tướng giặc|tướng|nguyên soái|thái sư|tể tướng|sứ thần|công chúa|hoàng hậu|thái hậu|quận công|tổng đốc|đô đốc|thừa tướng|khả hãn)\s+(\p{Lu}\p{Ll}*(?:\s+\p{Lu}\p{Ll}*){0,2})/gu;
+  /(thái tử|hoàng tử|hoàng đế|vua|chúa|đại tướng|tướng giặc|tướng|nguyên soái|thái sư|tể tướng|sứ thần|công chúa|hoàng hậu|thái hậu|quận công|tổng đốc|đô đốc|thừa tướng|khả hãn)\s+(\p{Lu}\p{Ll}*(?:\s+\p{Lu}\p{Ll}*){0,2})/gu;
 const POSSESSIVE_BEFORE = /(của|dòng dõi|dòng máu|hậu duệ|con cháu|thời|đời|nhà|triều|như|giống)\s*$/u;
 /** Động từ hành động chung (ngoài ACT_RULES) — người đứng trước là chủ thể đang làm gì đó */
 const ACTION_VERB = /^(\s*\p{L}+){0,4}?\s*(chỉ huy|đem|dẫn|kéo|quét|tự vẫn|tự sát|tuẫn tiết|vứt|bỏ chạy|tiến|đánh|chiếm|giết|bắt|cầm|mang|phá|vượt|đốc|thống lĩnh|cầm quân|ra lệnh|lên ngôi|viết|dụ|tháo chạy|cầu cứu|rước|sang|xin|ký)/u;
@@ -343,6 +359,144 @@ function slug(s: string): string {
 
 const FIGURE_OUTFITS = ['#7c2d12', '#1e3a8a', '#14532d', '#581c87', '#831843', '#334155'];
 
+// ---------- Nhân vật đời thường (kênh Truyện, Tâm lý) ----------
+type Sex = 'male' | 'female';
+interface EverydayLook {
+  gender: Sex;
+  age: CharacterAge;
+  side?: CharacterSide;
+}
+
+/** Danh xưng đứng trước tên riêng: "anh Minh", "cô bé Lan", "bà Tư" */
+const KIN_TITLES: { re: string; look: (name: string) => EverydayLook; role: string }[] = [
+  { re: 'cô bé|bé gái|con bé', look: () => ({ gender: 'female', age: 'child' }), role: 'Cô bé' },
+  { re: 'cậu bé|bé trai|thằng bé|cu', look: () => ({ gender: 'male', age: 'child' }), role: 'Cậu bé' },
+  { re: 'bé', look: (n) => ({ gender: guessSex(n), age: 'child' }), role: 'Em bé' },
+  { re: 'cô giáo', look: () => ({ gender: 'female', age: 'adult' }), role: 'Cô giáo' },
+  { re: 'thầy giáo|thầy', look: () => ({ gender: 'male', age: 'adult' }), role: 'Thầy giáo' },
+  { re: 'chị', look: () => ({ gender: 'female', age: 'young' }), role: 'Người chị' },
+  { re: 'anh', look: () => ({ gender: 'male', age: 'young' }), role: 'Người anh' },
+  { re: 'em', look: (n) => ({ gender: guessSex(n), age: 'young' }), role: 'Người em' },
+  { re: 'bạn', look: (n) => ({ gender: guessSex(n), age: 'young' }), role: 'Người bạn' },
+  { re: 'cô', look: () => ({ gender: 'female', age: 'adult' }), role: 'Cô' },
+  { re: 'chú', look: () => ({ gender: 'male', age: 'adult' }), role: 'Chú' },
+  { re: 'bác', look: (n) => ({ gender: guessSex(n), age: 'elder' }), role: 'Bác' },
+  { re: 'cụ|ông lão|ông cụ|ông', look: () => ({ gender: 'male', age: 'elder' }), role: 'Ông' },
+  { re: 'bà lão|bà cụ|bà', look: () => ({ gender: 'female', age: 'elder' }), role: 'Bà' },
+  { re: 'mụ|dì ghẻ', look: () => ({ gender: 'female', age: 'adult', side: 'enemy' }), role: 'Kẻ xấu' },
+  { re: 'tên', look: () => ({ gender: 'male', age: 'adult', side: 'enemy' }), role: 'Kẻ xấu' },
+  { re: 'lão', look: () => ({ gender: 'male', age: 'elder' }), role: 'Ông lão' },
+];
+
+/** Vai không tên hay gặp trong truyện đời thường: "người mẹ", "cậu con trai", "dì ghẻ" */
+const ROLE_FIGURES: { name: string; aliases: string[]; look: EverydayLook }[] = [
+  { name: 'Người mẹ', aliases: ['người mẹ', 'bà mẹ', 'mẹ', 'má'], look: { gender: 'female', age: 'adult' } },
+  { name: 'Người bố', aliases: ['người bố', 'ông bố', 'người cha', 'bố', 'cha'], look: { gender: 'male', age: 'adult' } },
+  { name: 'Cậu con trai', aliases: ['cậu con trai', 'con trai', 'thằng bé', 'cậu bé'], look: { gender: 'male', age: 'child' } },
+  { name: 'Cô con gái', aliases: ['cô con gái', 'con gái', 'con bé', 'cô bé'], look: { gender: 'female', age: 'child' } },
+  { name: 'Đứa trẻ', aliases: ['đứa trẻ', 'đứa con', 'đứa bé'], look: { gender: 'male', age: 'child' } },
+  { name: 'Người vợ', aliases: ['người vợ', 'cô vợ', 'vợ'], look: { gender: 'female', age: 'adult' } },
+  { name: 'Người chồng', aliases: ['người chồng', 'anh chồng', 'chồng'], look: { gender: 'male', age: 'adult' } },
+  { name: 'Ông lão', aliases: ['ông lão', 'ông cụ', 'người ông'], look: { gender: 'male', age: 'elder' } },
+  { name: 'Bà lão', aliases: ['bà lão', 'bà cụ', 'người bà'], look: { gender: 'female', age: 'elder' } },
+  { name: 'Chàng trai', aliases: ['chàng trai', 'chàng thanh niên'], look: { gender: 'male', age: 'young' } },
+  { name: 'Cô gái', aliases: ['cô gái', 'thiếu nữ'], look: { gender: 'female', age: 'young' } },
+  { name: 'Cô giáo', aliases: ['cô giáo'], look: { gender: 'female', age: 'adult' } },
+  { name: 'Thầy giáo', aliases: ['thầy giáo'], look: { gender: 'male', age: 'adult' } },
+  { name: 'Người sếp', aliases: ['người sếp', 'ông sếp', 'bà sếp', 'sếp', 'ông chủ'], look: { gender: 'male', age: 'adult' } },
+  { name: 'Người bạn', aliases: ['người bạn thân', 'người bạn', 'bạn thân'], look: { gender: 'male', age: 'young' } },
+  { name: 'Dì ghẻ', aliases: ['dì ghẻ', 'mẹ kế', 'mụ dì ghẻ'], look: { gender: 'female', age: 'adult', side: 'enemy' } },
+  { name: 'Tên trộm', aliases: ['tên trộm', 'kẻ trộm', 'tên cướp'], look: { gender: 'male', age: 'adult', side: 'enemy' } },
+  { name: 'Lão địa chủ', aliases: ['lão địa chủ', 'tên địa chủ', 'lão nhà giàu'], look: { gender: 'male', age: 'elder', side: 'enemy' } },
+];
+
+const FEMALE_NAMES =
+  /^(lan|hoa|mai|linh|hương|ngọc|thảo|trang|hà|vy|nhi|hằng|thu|yến|nga|hạnh|ly|my|thư|hân|ngân|vân|trinh|phương|quỳnh|châu|nhung|tâm|tấm|cám|loan|diệp|giang|hồng|liên|oanh|xuân|cúc|đào|na|chi|uyên|thy|thùy|thủy|dung|duyên|huyền|nhàn|tuyết|hiền)$/;
+function guessSex(name: string): Sex {
+  const last = fold(name.trim().split(/\s+/).pop() ?? '');
+  return FEMALE_NAMES.test(last) ? 'female' : 'male';
+}
+
+/** Dựng ngoại hình nhân vật đời thường từ nhân vật mẫu hiện đại theo giới tính / tuổi */
+function everydayDef(id: string, name: string, role: string, look: EverydayLook, aliases: string[], idx: number): CharacterDef {
+  const female = look.gender === 'female';
+  const baseId =
+    look.age === 'child'
+      ? female
+        ? 'hoc_sinh'
+        : 'nhan_vien_vp'
+      : look.age === 'elder'
+        ? female
+          ? 'ba_ban_rau'
+          : 'nong_dan'
+        : female
+          ? 'khach_hang'
+          : 'nhan_vien_vp';
+  const base = getCharacterPreset(baseId);
+  const palette = female ? ['#f43f5e', '#a855f7', '#0ea5e9', '#f59e0b', '#10b981'] : ['#38bdf8', '#64748b', '#16a34a', '#ea580c', '#7c3aed'];
+  const enemy = look.side === 'enemy';
+  return {
+    ...base,
+    id,
+    name,
+    role,
+    side: look.side ?? 'ally',
+    aliases,
+    gender: look.gender,
+    age: look.age,
+    headwear: 'none',
+    outfitColor: enemy ? '#3f3f46' : palette[idx % palette.length],
+    ...(look.age === 'elder' ? { hairColor: '#b8bcc2', hairStyle: female ? 'bun_old' : 'short', beard: female ? 'none' : enemy ? 'goatee' : 'none' } : {}),
+    ...(look.age === 'child' ? { scaleDefault: 0.82, voicePitch: (female ? 10 : 8) } : {}),
+    ...(look.age === 'young' && !female ? { hairStyle: 'short' } : {}),
+    ...(enemy && !female && look.age !== 'elder' ? { beard: 'mustache' } : {}),
+    voiceId: female ? 'vi-VN-HoaiMyNeural' : 'vi-VN-NamMinhNeural',
+  } as CharacterDef;
+}
+
+const CAP_NAME = '(\\p{Lu}\\p{Ll}*(?:\\s+\\p{Lu}\\p{Ll}*)?)';
+const KIN_NAME_RE = new RegExp(`(?<!\\p{L})(${KIN_TITLES.map((k) => k.re).join('|')})\\s+${CAP_NAME}`, 'gu');
+/** Từ viết hoa sau danh xưng nhưng không phải tên */
+const NOT_A_NAME = /^(và|nhưng|rồi|thì|là|cũng|đã|đang|sẽ|vẫn|lại|không|chưa|ơi|à|nhé|này|ấy|kia|trời|phật|chúa)$/i;
+
+/** Tìm nhân vật đời thường trong lời kể (chỉ dùng cho kênh không phải lịch sử) */
+function discoverEveryday(project: MovieProject, narratorId: string, create: (def: CharacterDef) => void, count: () => number) {
+  const pool = () => project.characters.filter((c) => c.id !== narratorId);
+  const sentences = project.scenes.flatMap((sc) => sc.dialogues.filter((d) => d.characterId === narratorId || d.characterId === 'narrator').flatMap((d) => d.text.split(/(?<=[.!?…])\s+/)));
+  // 1) Danh xưng + tên riêng
+  for (const raw of sentences) {
+    const sentence = raw.replace(/^(\s*["“«]?)(\p{Lu})/u, (_m, a: string, b: string) => a + b.toLowerCase());
+    for (const m of sentence.matchAll(KIN_NAME_RE)) {
+      const title = m[1];
+      const name = m[2].trim();
+      if (NOT_A_NAME.test(name.split(/\s+/)[0])) continue;
+      if (POSSESSIVE_BEFORE.test(sentence.slice(0, m.index ?? 0).toLowerCase())) continue;
+      const full = `${title} ${name}`;
+      if (mentionsIn(`${name} · ${full}`, pool()).length > 0) continue;
+      const kin = KIN_TITLES.find((k) => new RegExp(`^(${k.re})$`, 'u').test(title))!;
+      const display = full[0].toUpperCase() + full.slice(1);
+      let look = kin.look(name);
+      // Bạn / em của một đứa trẻ trong truyện cũng là trẻ con
+      if ((title === 'bạn' || title === 'em') && project.characters.some((c) => c.id.startsWith('fig_') && c.age === 'child')) look = { ...look, age: 'child' };
+      create(everydayDef(`fig_${slug(name)}`, display, kin.role, look, [name, full], count()));
+    }
+  }
+  // 2) Vai không tên, nhắc từ 2 câu trở lên
+  const folded = sentences.map(fold);
+  for (const r of ROLE_FIGURES) {
+    const hits = folded.filter((s, i) =>
+      r.aliases.some((a) => {
+        const at = findTerm(s, a);
+        // "cô bé Lan" là người có tên → đã xử lý ở bước 1
+        return at >= 0 && !/^\s+\p{Lu}/u.test(sentences[i].slice(at + a.length));
+      })
+    ).length;
+    if (hits < 2) continue;
+    if (mentionsIn(r.aliases.join(' · '), pool()).length > 0) continue;
+    create(everydayDef(`fig_${slug(r.name)}`, r.name, r.name, r.look, r.aliases, count()));
+  }
+}
+
 /** Người được nhắc ở vị trí đang làm gì đó (không phải "dòng dõi của…", "thời vua…") */
 function actsInSentence(sentence: string, at: number, len: number): boolean {
   const before = sentence.slice(0, at).toLowerCase();
@@ -377,6 +531,18 @@ export function discoverFigures(project: MovieProject, narratorId: string): Char
     project.characters.push(def);
     added.push(def);
   };
+  if (project.niche !== 'history') {
+    discoverEveryday(
+      project,
+      narratorId,
+      (def) => {
+        if (project.characters.some((c) => c.id === def.id)) return;
+        project.characters.push(def);
+        added.push(def);
+      },
+      () => added.length
+    );
+  }
   for (const sc of project.scenes) {
     for (const d of sc.dialogues) {
       for (const sentence of d.text.split(/(?<=[.!?…])\s+/)) {
@@ -398,7 +564,7 @@ export function discoverFigures(project: MovieProject, narratorId: string): Char
             /giặc/.test(title) ||
             ENEMY_WORDS.test(lower) ||
             (ENEMY_WORDS.test(fold(sc.location ?? '')) && !/(ta|đại việt|nhà trần|tây sơn)/.test(lower));
-          const royal = /(thái tử|hoàng đế|vua|chúa|khả hãn)/.test(title);
+          const royal = /(thái tử|hoàng tử|hoàng đế|vua|chúa|khả hãn)/.test(title);
           const female = /(công chúa|hoàng hậu|thái hậu)/.test(title);
           const baseId = female
             ? 'hoang_hau'

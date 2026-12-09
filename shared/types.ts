@@ -123,7 +123,13 @@ export type AnimationId =
   /** Xông tới chém / đâm */
   | 'strike'
   /** Đưa đồ vật cho người đối diện */
-  | 'give';
+  | 'give'
+  /** Ôm người đối diện */
+  | 'hug'
+  /** Bắt tay */
+  | 'handshake'
+  /** Đặt tay lên vai an ủi */
+  | 'comfort';
 
 /** Đồ vật nhân vật cầm trên tay (vẽ theo tay, cử động theo tay) */
 export type HeldItemId =

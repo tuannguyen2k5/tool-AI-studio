@@ -40,7 +40,7 @@ export const AGE_LABELS: Record<CharacterAge, string> = { child: 'Trẻ em', you
 export const LIGHT_KINDS: SceneLightKind[] = ['lamp', 'candle', 'fire', 'torch', 'window', 'moon'];
 export const ANIMATIONS: AnimationId[] = [
   'idle', 'talk', 'walk', 'wave', 'point', 'think', 'shock', 'celebrate', 'bow', 'run', 'jump', 'clap', 'shrug', 'dance', 'nod', 'facepalm',
-  'hold', 'raise', 'pull', 'push', 'kneel', 'strike', 'give',
+  'hold', 'raise', 'pull', 'push', 'kneel', 'strike', 'give', 'hug', 'handshake', 'comfort',
 ];
 export const EMOTIONS: EmotionId[] = ['neutral', 'happy', 'surprised', 'angry', 'sad', 'thinking', 'worried', 'smug', 'determined'];
 

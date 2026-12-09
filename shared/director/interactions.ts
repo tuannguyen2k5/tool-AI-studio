@@ -8,7 +8,7 @@
  */
 import type { ActionClip, CharacterSide, EmotionId, HeldItemId, SceneActor } from '../types.js';
 
-export type InteractionKind = 'give' | 'strike' | 'kneel' | 'confront';
+export type InteractionKind = 'give' | 'strike' | 'kneel' | 'confront' | 'hug' | 'handshake' | 'comfort' | 'argue';
 
 export interface Interaction {
   kind: InteractionKind;
@@ -17,12 +17,14 @@ export interface Interaction {
   item?: HeldItemId;
   /** Hai bên cùng đánh (giao đấu, đọ kiếm) */
   mutual?: boolean;
+  /** Ôm trong nước mắt (chia tay, đoàn tụ khóc) */
+  sad?: boolean;
 }
 
 const fold = (s: string) => s.toLowerCase().normalize('NFC');
 
 const ITEM_WORDS: { re: RegExp; item: HeldItemId }[] = [
-  { re: /(thư|chiếu|sớ|biểu|hịch|văn tự|mật lệnh|lệnh bài|sắc phong)/, item: 'scroll' },
+  { re: /(thư|chiếu|sớ|biểu|hịch|văn tự|mật lệnh|lệnh bài|sắc phong|tờ giấy|tấm thiệp|thiệp|giấy khen|bức tranh|tờ)/, item: 'scroll' },
   { re: /(kiếm|gươm|bảo kiếm|đao)/, item: 'sword' },
   { re: /(cờ|soái kỳ)/, item: 'flag' },
   { re: /(sách|binh thư)/, item: 'book' },
@@ -34,6 +36,10 @@ const RULES: { kind: InteractionKind; re: RegExp }[] = [
   { kind: 'strike', re: /(chém|đâm|đấu kiếm|đọ kiếm|giao đấu|so gươm|vung (gươm|kiếm|đao)|đánh nhau|quyết đấu)/ },
   { kind: 'give', re: /(trao|dâng|đưa|nộp|trả lại|gửi|ban)\s+(\p{L}+\s+){0,5}?(cho|tới|lên)\s/u },
   { kind: 'give', re: /(trao|dâng|nộp)\s+(lại\s+)?(ấn|kiếm|gươm|thư|chiếu|sớ|biểu|cờ|lệnh bài|bảo kiếm)/ },
+  { kind: 'hug', re: /(?<!\p{L})(dang tay ôm|ôm chầm|ôm chặt|ôm lấy|ôm nhau|ôm)(?!\p{L})/u },
+  { kind: 'handshake', re: /(bắt tay|siết tay|nắm tay)/ },
+  { kind: 'comfort', re: /(an ủi|vỗ vai|vỗ về|dỗ dành|động viên|xoa đầu|lau nước mắt cho)/ },
+  { kind: 'argue', re: /(cãi nhau|cãi vã|tranh cãi|to tiếng|lời qua tiếng lại|cự cãi|giận nhau)/ },
   { kind: 'confront', re: /(quát|mắng|chất vấn|thách|đối mặt|trách|vạch tội|kể tội|hỏi tội|lăng mạ|khinh bỉ)/ },
 ];
 
@@ -46,15 +52,19 @@ export function detectInteraction(text: string): Interaction | undefined {
   for (const r of RULES) {
     const m = r.re.exec(t);
     if (!m) continue;
+    // "ôm mặt", "ôm mộng", "ôm hận"… không phải ôm người
+    if (r.kind === 'hug' && /^(?:dang tay )?ôm\s+(mặt|đầu|bụng|ngực|mộng|hận|ấp|trọn|đồm|bọc|theo|chân|gối|đồ|hành lý|cặp|sách|con mèo|con chó)/.test(t.slice(m.index))) continue;
     if (NOT_REAL.test(t.slice(Math.max(0, m.index - 40), m.index))) continue;
     let item: HeldItemId | undefined;
     if (r.kind === 'give') {
       const tail = t.slice(m.index, m.index + 60);
-      item = ITEM_WORDS.find((w) => w.re.test(tail))?.item ?? 'scroll';
+      // Không nói rõ đồ gì: trao/dâng/nộp (lịch sử) → cuộn thư; đưa/gửi đời thường → tay không
+      item = ITEM_WORDS.find((w) => w.re.test(tail))?.item ?? (/^(trao|dâng|nộp|ban)/.test(m[0]) ? 'scroll' : undefined);
     }
     if (r.kind === 'strike') item = /(giáo|thương)/.test(t) ? 'spear' : 'sword';
     const mutual = r.kind === 'strike' && /(giao đấu|đấu kiếm|đọ kiếm|so gươm|đánh nhau|quyết đấu)/.test(t);
-    return { kind: r.kind, at: m.index, item, ...(mutual ? { mutual } : {}) };
+    const sad = r.kind === 'hug' && /(khóc|nước mắt|nức nở|tiễn biệt|chia tay|từ biệt|nghẹn ngào|vĩnh biệt)/.test(t);
+    return { kind: r.kind, at: m.index, ...(item ? { item } : {}), ...(mutual ? { mutual } : {}), ...(sad ? { sad } : {}) };
   }
   return undefined;
 }
@@ -76,7 +86,7 @@ export interface InteractionCtx {
 const r2 = (n: number) => Number(n.toFixed(2));
 
 /** Khoảng cách đứng khi tương tác (theo bề ngang khung) */
-const GAP: Record<InteractionKind, number> = { give: 0.2, strike: 0.17, kneel: 0.2, confront: 0.24 };
+const GAP: Record<InteractionKind, number> = { give: 0.2, strike: 0.17, kneel: 0.2, confront: 0.24, hug: 0.1, handshake: 0.17, comfort: 0.14, argue: 0.26 };
 
 /** Bước tới gần người kia (nếu đang đứng xa). Trả về clip bước + vị trí mới */
 function approach(c: InteractionCtx, kind: InteractionKind, id: string): { clip?: ActionClip; x: number; arrive: number } {
@@ -90,7 +100,7 @@ function approach(c: InteractionCtx, kind: InteractionKind, id: string): { clip?
       id,
       actorId: c.doer.id,
       animation: 'walk',
-      emotion: kind === 'kneel' ? 'worried' : kind === 'give' ? 'neutral' : 'determined',
+      emotion: kind === 'kneel' ? 'worried' : kind === 'hug' || kind === 'handshake' ? 'happy' : kind === 'give' || kind === 'comfort' ? 'neutral' : 'determined',
       startTime: r2(c.start),
       duration,
       moveTo: r2(want),
@@ -121,7 +131,7 @@ export function stageInteraction(
     clips.push({ id: id('give'), actorId: c.doer.id, animation: 'give', emotion: 'neutral', holding: inter.item, startTime: r2(t0), duration: r2(hand), lookAt: c.target.id });
     // Người nhận đưa tay đón rồi cầm lấy (đồ "chuyển" sang tay người nhận)
     clips.push({ id: id('take'), actorId: c.target.id, animation: 'give', emotion: 'thinking', startTime: r2(t0 + hand * 0.55), duration: r2(hand * 0.45), lookAt: c.doer.id });
-    if (rest - hand > 0.3)
+    if (rest - hand > 0.3 && inter.item)
       clips.push({ id: id('hold'), actorId: c.target.id, animation: 'hold', emotion: 'thinking', holding: inter.item, startTime: r2(t0 + hand), duration: r2(rest - hand), lookAt: c.doer.id });
     if (rest - hand > 0.3)
       clips.push({ id: id('after'), actorId: c.doer.id, animation: 'idle', emotion: 'neutral', startTime: r2(t0 + hand), duration: r2(rest - hand), lookAt: c.target.id });
@@ -142,6 +152,35 @@ export function stageInteraction(
     });
     if (rest - blow > 0.3)
       clips.push({ id: id('after'), actorId: c.doer.id, animation: 'idle', emotion: 'determined', holding: inter.item, startTime: r2(t0 + blow), duration: r2(rest - blow), lookAt: c.target.id });
+  } else if (inter.kind === 'hug') {
+    // Hai người cùng ôm (người kia bước nửa bước đón)
+    clips.push({ id: id('hug'), actorId: c.doer.id, animation: 'hug', emotion: inter.sad ? 'sad' : 'happy', startTime: r2(t0), duration: r2(rest), lookAt: c.target.id });
+    clips.push({ id: id('react'), actorId: c.target.id, animation: 'hug', emotion: inter.sad ? 'sad' : 'happy', startTime: r2(t0 + 0.15), duration: r2(Math.max(0.4, rest - 0.15)), lookAt: c.doer.id });
+  } else if (inter.kind === 'handshake') {
+    const shake = Math.min(1.8, rest);
+    clips.push({ id: id('shake'), actorId: c.doer.id, animation: 'handshake', emotion: 'happy', startTime: r2(t0), duration: r2(shake), lookAt: c.target.id });
+    clips.push({ id: id('react'), actorId: c.target.id, animation: 'handshake', emotion: 'happy', startTime: r2(t0 + 0.1), duration: r2(Math.max(0.4, shake - 0.1)), lookAt: c.doer.id });
+    if (rest - shake > 0.3) {
+      clips.push({ id: id('after'), actorId: c.doer.id, animation: 'talk', emotion: 'happy', startTime: r2(t0 + shake), duration: r2(rest - shake), lookAt: c.target.id });
+      clips.push({ id: id('after2'), actorId: c.target.id, animation: 'nod', emotion: 'happy', startTime: r2(t0 + shake), duration: r2(rest - shake), lookAt: c.doer.id });
+    }
+  } else if (inter.kind === 'comfort') {
+    // Người an ủi đặt tay lên vai, người kia cúi đầu buồn rồi gật nhẹ
+    clips.push({ id: id('comfort'), actorId: c.doer.id, animation: 'comfort', emotion: 'worried', startTime: r2(t0), duration: r2(rest), lookAt: c.target.id });
+    const down = Math.min(rest * 0.6, 2.2);
+    clips.push({ id: id('react'), actorId: c.target.id, animation: 'bow', emotion: 'sad', startTime: r2(t0), duration: r2(down), lookAt: c.doer.id });
+    if (rest - down > 0.3)
+      clips.push({ id: id('after'), actorId: c.target.id, animation: 'nod', emotion: 'sad', startTime: r2(t0 + down), duration: r2(rest - down), lookAt: c.doer.id });
+  } else if (inter.kind === 'argue') {
+    // Cãi nhau: hai người thay phiên chỉ tay, người kia khoanh tay/nhún vai
+    const turns = Math.max(2, Math.min(4, Math.floor(rest / 1.1)));
+    const step = rest / turns;
+    for (let k = 0; k < turns; k++) {
+      const a = k % 2 === 0 ? c.doer : c.target;
+      const b = k % 2 === 0 ? c.target : c.doer;
+      clips.push({ id: id(`arg${k}`), actorId: a.id, animation: 'point', emotion: 'angry', startTime: r2(t0 + k * step), duration: r2(step), lookAt: b.id });
+      clips.push({ id: id(`lis${k}`), actorId: b.id, animation: k % 2 === 0 ? 'shrug' : 'idle', emotion: 'angry', startTime: r2(t0 + k * step), duration: r2(step), lookAt: a.id });
+    }
   } else if (inter.kind === 'kneel') {
     clips.push({ id: id('kneel'), actorId: c.doer.id, animation: 'kneel', emotion: enemyTarget ? 'worried' : 'neutral', startTime: r2(t0), duration: r2(rest), lookAt: c.target.id });
     clips.push({ id: id('react'), actorId: c.target.id, animation: 'idle', emotion: enemyTarget ? 'smug' : 'happy', startTime: r2(t0 + 0.3), duration: r2(Math.max(0.4, rest - 0.3)), lookAt: c.doer.id });
@@ -160,7 +199,12 @@ export function listenerReaction(line: string, sameSide: boolean): { animation: 
   const t = fold(line.trim());
   const shout = /!\s*["”»]?\s*$/.test(t);
   const question = /\?\s*["”»]?\s*$/.test(t);
+  // Đời thường (cùng phe): bị trách mắng → cúi mặt; lời xin lỗi → buồn; lời yêu thương/cảm ơn → vui
+  if (sameSide && /(sao (con|em|anh|chị|mày|cậu)|tại sao|đừng|im đi|thôi đi|bao nhiêu lần|mãi|cút|đi đi|chán|ghét|hư)/.test(t) && (shout || question))
+    return { animation: 'idle', emotion: 'sad' };
   if (question) return { animation: 'think', emotion: 'thinking' };
+  if (sameSide && /(xin lỗi|tha lỗi|lỗi của)/.test(t)) return { animation: 'idle', emotion: 'sad' };
+  if (sameSide && /(cảm ơn|thương|yêu|tự hào|giỏi lắm|cố lên|không sao)/.test(t)) return { animation: 'nod', emotion: 'happy' };
   if (sameSide) return shout ? { animation: 'nod', emotion: 'determined' } : { animation: 'nod', emotion: 'neutral' };
   if (shout) return { animation: 'idle', emotion: /(hàng|chết|giết|tha)/.test(t) ? 'angry' : 'worried' };
   return { animation: 'idle', emotion: 'smug' };

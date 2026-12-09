@@ -17,7 +17,7 @@ export const SHOT_HINTS: ShotHint[] = ['wide', 'medium', 'close', 'push', 'prop'
 const EMOTIONS: EmotionId[] = ['neutral', 'happy', 'surprised', 'angry', 'sad', 'thinking', 'worried', 'smug', 'determined'];
 const ANIMATIONS: AnimationId[] = [
   'idle', 'talk', 'walk', 'wave', 'point', 'think', 'shock', 'celebrate', 'bow', 'run',
-  'jump', 'clap', 'shrug', 'dance', 'nod', 'facepalm', 'hold', 'raise', 'pull', 'push', 'kneel', 'strike', 'give',
+  'jump', 'clap', 'shrug', 'dance', 'nod', 'facepalm', 'hold', 'raise', 'pull', 'push', 'kneel', 'strike', 'give', 'hug', 'handshake', 'comfort',
 ];
 
 /** Khóa đầu câu: chữ thường, bỏ dấu câu & khoảng trắng, 28 ký tự đầu. */

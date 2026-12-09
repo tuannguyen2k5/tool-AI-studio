@@ -494,13 +494,16 @@ function directScene(
           const subj = hits.filter((h) => h.at < inter.at).pop();
           const obj = hits.find((h) => h.at > inter.at && h.id !== subj?.id);
           const doer = actorOf(subj?.id) ?? focus;
-          let target = actorOf(obj?.id);
+          // Không ai được nêu sau động từ ("… an ủi bạn") → người khác được nhắc trong câu
+          let target = actorOf(obj?.id) ?? actorOf(hits.find((h) => h.id !== doer.characterId)?.id);
           if (!target || target.id === doer.id) target = otherCast(doer, start, inter.kind === 'strike' || inter.kind === 'confront' ? 'enemy' : 'any');
-          if (target && onStage(doer, start) && onStage(target, start)) {
+          // Một trong hai người vừa bước vào trong câu này → diễn khi cả hai đã đứng vào chỗ
+          const both = target ? Math.max(start, readyAt.get(doer.id) ?? 0, readyAt.get(target.id) ?? 0) : start;
+          if (target && b.end - both >= 1) {
             const r = stageInteraction(inter, {
               sceneId: scene.id,
               beatIndex: i,
-              start,
+              start: both,
               end: b.end,
               doer,
               target,
