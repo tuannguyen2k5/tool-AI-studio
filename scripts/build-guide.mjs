@@ -1,7 +1,7 @@
 /**
  * Tạo bản HTML dễ đọc, dễ thao tác của hướng dẫn vận hành từ docs/HUONG_DAN_VAN_HANH.md.
  * Chạy: npm run guide  → docs/HUONG_DAN_VAN_HANH.html (một file duy nhất, mở bằng trình duyệt, không cần mạng).
- * Markdown hỗ trợ: # / ## / ###, đoạn văn, danh sách -, 1., - [ ], lồng 1 cấp, **đậm**, `mã`.
+ * Markdown hỗ trợ: # / ## / ###, đoạn văn, danh sách -, 1., - [ ], lồng 1 cấp, **đậm**, *nghiêng*, `mã`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,6 +27,7 @@ function slug(text) {
 function inline(text) {
   return esc(text)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\s](?:[^*]*[^*\s])?)\*/g, '<em>$1</em>')
     .replace(/`([^`]+)`/g, (_, c) => `<code class="copy" title="Bấm để chép">${c}</code>`);
 }
 

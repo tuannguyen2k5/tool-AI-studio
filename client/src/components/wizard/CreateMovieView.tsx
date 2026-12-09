@@ -418,7 +418,7 @@ export const CreateMovieView: React.FC = () => {
                 <span>
                   <span className="font-semibold text-rose-200 block">🎭 Kịch hóa: cho nhân vật đối đáp với nhau</span>
                   <span className="text-[11px] text-slate-400">
-                    Phim kể chuyện/lịch sử: AI chọn vài khoảnh khắc cao trào và viết 2–4 lượt lời ngắn giữa các nhân vật, để phim
+                    Phim lịch sử, kể chuyện, tâm lý: AI chọn vài khoảnh khắc cao trào và viết 2–4 lượt lời ngắn giữa các nhân vật, để phim
                     không chỉ có một người kể. Không thêm năm/con số mới. Tốn thêm 1 lượt gọi AI.
                   </span>
                 </span>

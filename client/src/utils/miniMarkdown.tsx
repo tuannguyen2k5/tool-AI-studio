@@ -3,7 +3,7 @@ import React from 'react';
 /**
  * Bộ hiển thị Markdown tối giản cho tài liệu hướng dẫn trong app:
  * tiêu đề #/##/###, đoạn văn, danh sách -, 1., ô kiểm - [ ], danh sách lồng (thụt 2–3 dấu cách),
- * **đậm** và `mã`. Không hỗ trợ HTML — nội dung là file của chính dự án.
+ * **đậm**, *nghiêng* và `mã`. Không hỗ trợ HTML — nội dung là file của chính dự án.
  */
 
 export interface MdHeading {
@@ -27,7 +27,8 @@ export function slugify(text: string): string {
 
 function inline(text: string, keyBase: string): React.ReactNode[] {
   const out: React.ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  // *nghiêng*: dấu * phải sát chữ ở cả hai đầu (không bắt nhầm "a * b")
+  const re = /(\*\*[^*]+\*\*|\*[^*\s](?:[^*]*[^*\s])?\*|`[^`]+`)/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
@@ -39,6 +40,12 @@ function inline(text: string, keyBase: string): React.ReactNode[] {
         <strong key={`${keyBase}-${i++}`} className="text-slate-100 font-semibold">
           {tok.slice(2, -2)}
         </strong>
+      );
+    } else if (tok.startsWith('*')) {
+      out.push(
+        <em key={`${keyBase}-${i++}`} className="text-slate-200">
+          {tok.slice(1, -1)}
+        </em>
       );
     } else {
       out.push(

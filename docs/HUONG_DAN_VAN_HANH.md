@@ -35,14 +35,17 @@ Khi đang mở một dự án, thanh trên cùng hiện các bước quy trình.
 
 Vào **Tạo video mới**.
 
-1. Chọn lĩnh vực (lịch sử, khoa học, tài chính, tâm lý, bí ẩn, công nghệ).
+1. Chọn lĩnh vực: Lịch sử & Văn hóa, Khoa học, Tài chính, Tâm lý & Kỹ năng sống, Kể chuyện / Ngụ ngôn / Bí ẩn, Công nghệ & AI. Ba lĩnh vực Lịch sử, Tâm lý và Kể chuyện mặc định cho **nhân vật tự diễn** (xem Bước 4); ba lĩnh vực còn lại mặc định người dẫn đứng giải thích.
 2. Nhập chủ đề, hoặc bấm một ý tưởng gợi ý.
 3. Chọn khổ hình: **Ngang 16:9** cho YouTube, **Dọc 9:16** cho Shorts, TikTok và Reels.
 4. Chọn gói thời lượng và nhịp kể:
    - **Dồn dập:** khoảng 15 giây mỗi đoạn, hợp video ngắn.
    - **Kể chuyện liền mạch:** khoảng 30 giây mỗi đoạn, dùng mặc định.
    - **Kể sâu chi tiết:** khoảng 50 giây mỗi đoạn.
-5. Để bật **Biên tập viên AI** (đọc lại cả kịch bản và chuốt lời kể) và **AI vẽ bối cảnh** nếu muốn hình đẹp hơn.
+5. Ba ô nên để bật:
+   - **Biên tập viên AI**: đọc lại cả kịch bản và chuốt lời kể.
+   - **Kịch hóa**: AI chèn vài đoạn nhân vật đối đáp với nhau để phim không chỉ có một người kể (chỉ chạy khi phim dùng nhân vật tự diễn).
+   - **AI vẽ bối cảnh**: thiết kế nhân vật và vẽ bối cảnh riêng cho đẹp hơn.
 6. Bấm **Bắt đầu tạo kịch bản & tra nguồn**. Video dài 25 phút trở lên sẽ được chia chương và viết lần lượt.
 
 Ở chế độ 0đ: bấm **Copy Prompt**, dán vào AI bản web, chép toàn bộ đoạn JSON nó trả lời rồi dán vào ô bên dưới và bấm **Nhập JSON & Mở Studio**. App tự sửa các lỗi JSON nhỏ.
@@ -55,7 +58,8 @@ Vào **Kịch bản & Chấm điểm**.
 - **Biên tập viên AI** có thể chạy lại bất cứ lúc nào. Nó không cho phép bản sửa làm mất con số, năm tháng hoặc rút ngắn quá 15%.
 - **Kiểm chứng sự kiện:** AI kiểm từng câu có năm, tên, con số và đánh dấu đúng, đáng ngờ hoặc sai kèm đề xuất sửa.
 - **Chấm điểm 4 nền tảng** (YouTube, Shorts, TikTok, Facebook Reels): nên đạt từ 80 điểm. Có nút áp dụng gợi ý tự động.
-- Bấm **Tạo toàn bộ giọng đọc TTS**. App tạo giọng, khớp khẩu hình từng chữ và xếp lại nhịp nghỉ giữa các câu.
+- Bấm **Tạo toàn bộ giọng đọc TTS**. App tạo giọng, khớp khẩu hình từng chữ và xếp lại nhịp nghỉ giữa các câu. Câu thoại của nhân vật được đọc bằng giọng riêng của nhân vật đó; nếu trùng giọng người dẫn, máy tự đổi cao độ.
+- Mỗi khi đổi lời (sửa tay, Biên tập viên, Kịch hóa), bấm tạo giọng lại. Câu nào không đổi thì giữ giọng cũ, không tốn thời gian.
 - Muốn dùng giọng thật: trong Studio, chọn câu thoại và bấm **Thu âm** (hoặc tải file giọng lên) ở bảng bên phải.
 
 ### Bước 3: Bối cảnh và hình ảnh
@@ -64,23 +68,64 @@ Mở menu **Công cụ** trên thanh trên cùng.
 
 - **Phân cảnh:** xem mỗi địa điểm trong truyện đang dùng bối cảnh nào. Cùng một nơi thì luôn cùng một bối cảnh. Nơi nào khớp kém sẽ được đánh dấu; bạn có thể đổi bối cảnh, bấm **AI vẽ riêng**, bật/tắt biến thể theo giờ trong ngày, hoặc **Về bối cảnh gốc**.
 - **AI vẽ hình:** AI đọc kịch bản rồi thiết kế nhân vật và vẽ bối cảnh vector riêng. Bối cảnh vẽ ra được tự chấm điểm; nếu dưới 65 điểm, AI vẽ lại một lần.
-- **Đạo diễn AI:** chia góc máy, cho nhân vật diễn, thêm chữ nhấn và đạo cụ theo lời kể. Chọn nhịp dựng: **Nhẹ nhàng** (video dài, kể chuyện), **Cân bằng**, hoặc **Sôi động** (TikTok, Reels). Chạy lại sau khi có giọng để khớp từng chữ. Những gì bạn sửa tay sẽ được giữ lại khi chạy lại.
-- **Cách dàn dựng** (trong hộp Đạo diễn AI):
-  - **Nhân vật tự diễn** (mặc định cho kênh Lịch sử, Truyện và Tâm lý): người dẫn chỉ lồng tiếng. Ai được nhắc trong câu kể thì bước lên sân khấu và diễn đúng việc đang kể: viết thư thì cầm cuộn thư, dụ dỗ thì chỉ tay đắc ý, khước từ thì giơ tay quyết liệt, ngã xuống thì cúi gục. Phe ta đứng trái, phe địch đứng phải, quay mặt vào nhau; người kia phản ứng theo phe. Câu chỉ nói "ông", "vị tướng ấy" thì người vừa được nhắc diễn tiếp. Máy quay cắt sang người đang hành động.
-  - Câu nói trực tiếp (lời thoại gắn với nhân vật, không phải người dẫn) thì nhân vật đó tự nói và nhép môi. Nếu trùng giọng người dẫn, máy tự đổi cao độ để nghe ra người khác.
-  - Người có danh xưng + tên đang làm gì đó trong lời kể ("thái tử Thoát Hoan viết thư…"), hoặc nhân vật lịch sử quen thuộc (Tôn Sĩ Nghị, Sầm Nghi Đống, Trần Hưng Đạo…), được tự dựng thành nhân vật mới. Người chỉ được nhắc ("dòng dõi của vua…") thì không.
-  - Cảnh mở đầu không nhắc ai và cảnh kêu gọi khán giả (bình luận, đăng ký) thì người dẫn ra mặt.
-  - **Đối đáp:** khi nhân vật nói thẳng với nhau, người nghe quay sang và phản ứng theo phe và giọng câu nói: gật đầu, nhíu mày, đắc ý, tức giận, suy nghĩ khi bị hỏi. Người nói hướng về người nghe; câu có dấu "!" thì mở bằng chỉ tay. Máy quay dùng **góc qua vai** (thấy vai người nghe ở mép khung) xen với cận mặt. Câu nói thẳng mà chưa ai nghe thì đối thủ vừa xuất hiện ở các cảnh trước được đưa lên làm người nghe.
-  - **Hành động hai người** trong câu kể: *trao/dâng … cho* (người đưa bước tới, đưa thư/kiếm, người kia cầm lấy), *chém/giao đấu* (xông tới vung kiếm, đối thủ hoảng hoặc cùng vung kiếm), *quỳ/xin hàng/tạ tội* (quỳ một gối trước người kia), *quát mắng/chất vấn* (bước lên chỉ tay). Câu có ý ép buộc hay phủ định ("dụ ông đầu hàng", "không chịu quỳ") không bị dựng thành hành động.
-  - **Kịch hóa đối đáp** (trong hộp Đạo diễn AI, khi chọn Nhân vật tự diễn): AI chọn 3–6 khoảnh khắc cao trào rồi chèn 2–4 lượt lời ngắn giữa các nhân vật, ngay sau câu kể dẫn tới đó. Lời kể giữ nguyên. Câu có năm/con số không có trong lời kể, câu của nhân vật không có thật trong phim, hoặc câu gần như lặp lại một câu đã có (ví dụ nói trước câu nói nổi tiếng ở cảnh sau), bị loại. Câu đối đáp không bị chèn thêm khung chữ to hay đạo cụ minh họa (đã có phụ đề). Lời kịch hóa không đưa vào kiểm chứng sự kiện. Có chế độ miễn phí (chép lệnh, dán JSON) và nút **Gỡ lời kịch hóa**. Sau khi kịch hóa phải **tạo lại giọng đọc**. Khi tạo phim mới, ô *Kịch hóa* ở bước tạo kịch bản (mặc định bật) làm việc này tự động.
-  - **Truyện đời thường** (kênh Truyện, Tâm lý): người có danh xưng + tên ("cậu bé Nam", "cô giáo Lan", "bạn Minh", "bà Tư") và vai không tên được nhắc từ 2 câu trở lên ("người mẹ", "cậu con trai", "người vợ", "dì ghẻ", "tên trộm"…) được tự dựng thành nhân vật hiện đại, đúng giới tính và tuổi (trẻ con nhỏ hơn, người già tóc bạc). Sau đó lời kể chỉ cần nói "mẹ", "Nam", "cô ấy" là nhận ra. Hành động đời thường: *ôm* (khóc thì ôm trong nước mắt), *bắt tay*, *vỗ vai / an ủi* (người kia cúi đầu buồn rồi gật), *cãi nhau* (hai người thay phiên chỉ tay), *đưa … cho* (thiệp, sách, thư). Người nghe bị trách mắng thì cúi buồn, được khen / xin lỗi thì phản ứng theo. Kịch hóa ở các kênh này dùng xưng hô đời thường (mẹ/con, anh/em, tớ/cậu).
-  - Chọn một câu thoại của nhân vật, ô **Nói với** cho chọn người nghe.
-  - **Người dẫn đứng kể**: cách cũ, người dẫn đứng trên hình suốt phim.
-- **Hình 2.5D** (trong hộp Đạo diễn AI, mặc định bật): nhân vật nghiêng 3/4 (mặt lệch về phía nhìn, mắt xa hẹp lại, má xa tối hơn), quay đầu nhìn người đang nói. Lúc quay người đi qua góc nhìn thẳng nên trông như xoay người chứ không lật hình. Khi máy quay đẩy vào, nền phóng ít hơn nhân vật nên có chiều sâu, chân nhân vật vẫn bám sàn. Bỏ tick để về hình phẳng như cũ.
-  - Bấm **AI lập phân cảnh** thì AI còn chọn ai có mặt ở từng câu và đề xuất thêm nhân vật còn thiếu.
 - **Dàn cảnh tự động:** với kênh lịch sử, khi lời kể nhắc tới đoàn quân, dân làng… Đạo diễn thêm **quần chúng** đang làm đúng việc (kéo pháo, hành quân, reo hò, cày ruộng, hoảng loạn). Khi có đèn dầu, nến, đống lửa, đuốc, ánh trăng (hoặc cảnh đêm trong nhà), Đạo diễn thêm **nguồn sáng** với quầng sáng ấm và góc tối.
 
-### Bước 4: Chỉnh trong Studio
+### Bước 4: Đạo diễn AI và nhân vật tự diễn
+
+Menu **Công cụ** → **Đạo diễn AI**. Đạo diễn chia góc máy, cho nhân vật diễn, thêm chữ nhấn và đạo cụ theo từng câu kể. Nó tự chạy sau khi tạo kịch bản và chạy lại khi tạo giọng (để khớp từng chữ). Những gì bạn sửa tay được giữ lại khi chạy lại.
+
+**Các lựa chọn trong hộp Đạo diễn AI:**
+
+- **Nhịp dựng:** **Nhẹ nhàng** (video dài, kể chuyện), **Cân bằng**, hoặc **Sôi động** (TikTok, Reels).
+- **Cách dàn dựng:**
+  - **Nhân vật tự diễn** (mặc định cho Lịch sử, Tâm lý, Kể chuyện): người dẫn chỉ lồng tiếng, nhân vật trong truyện đứng trên sân khấu và diễn theo lời kể.
+  - **Người dẫn đứng kể**: người dẫn đứng trên hình suốt phim, minh họa bằng đạo cụ. Hợp với Khoa học, Tài chính, Công nghệ.
+- **Hình 2.5D** (mặc định bật): nhân vật nghiêng 3/4, quay đầu nhìn người đang nói; lúc quay người đi qua góc nhìn thẳng nên trông như xoay người chứ không lật hình. Khi máy quay đẩy vào, nền phóng ít hơn nhân vật nên có chiều sâu, chân vẫn bám sàn. Bỏ tick để về hình phẳng.
+- **AI lập phân cảnh:** AI đọc từng câu để chọn góc máy, chữ nhấn, động tác, ai có mặt, và đề xuất thêm nhân vật còn thiếu.
+- **Kịch hóa đối đáp** (chỉ hiện khi chọn Nhân vật tự diễn): xem bên dưới.
+
+**Nhân vật tự diễn làm gì:**
+
+- Ai được nhắc trong câu kể thì bước lên sân khấu (tối đa 3 người một cảnh) và diễn đúng việc đang kể: viết thư thì cầm cuộn thư, khước từ thì giơ tay quyết liệt, khóc thì cúi mặt, ngạc nhiên thì giật mình, mỉm cười thì vui vẻ. Máy quay cắt sang người đang hành động.
+- Phe ta đứng trái, phe địch đứng phải, quay mặt vào nhau; người kia phản ứng theo phe. Câu chỉ nói "ông", "vị tướng ấy", "cô ấy", "cậu bé" thì người vừa được nhắc diễn tiếp. Người đã đứng ở cùng địa điểm cảnh trước thì vẫn ở đó, không bước vào lại.
+- Cảnh mở đầu không nhắc ai và cảnh kêu gọi khán giả (bình luận, đăng ký) thì người dẫn ra mặt.
+- **Tự dựng nhân vật còn thiếu** từ lời kể:
+  - Lịch sử: người có danh xưng + tên đang làm gì đó ("thái tử Thoát Hoan viết thư…") và nhân vật lịch sử quen thuộc (Tôn Sĩ Nghị, Trần Hưng Đạo…). Người chỉ được nhắc ("dòng dõi của vua…") thì không.
+  - Truyện, Tâm lý: người có danh xưng + tên ("cậu bé Nam", "cô giáo Lan", "bạn Minh", "bà Tư", "tên Lý Thông") và vai không tên được nhắc từ 2 câu trở lên ("người mẹ", "cậu con trai", "người vợ", "ông lão", "dì ghẻ", "tên trộm"…). Nhân vật được dựng đúng giới tính và tuổi: trẻ con nhỏ hơn, giọng cao hơn; người già tóc bạc. Sau đó lời kể chỉ cần nói "mẹ", "Nam" là nhận ra.
+
+**Đối đáp:** khi nhân vật nói thẳng với nhau, nhân vật đó tự nói bằng giọng riêng và nhép môi. Người nói hướng về người nghe, câu có dấu "!" thì mở bằng chỉ tay. Người nghe quay sang và phản ứng theo phe và giọng câu nói: gật đầu, tức giận, đắc ý, suy nghĩ khi bị hỏi; với người thân thì bị trách mắng cúi buồn, được khen hay nghe lời yêu thương thì gật đầu vui. Máy quay dùng **góc qua vai** xen với cận mặt. Câu nói thẳng mà chưa ai nghe thì đối thủ vừa xuất hiện ở các cảnh trước được đưa lên làm người nghe.
+
+**Hành động hai người** (Đạo diễn đọc từ câu kể, người làm bước tới người kia rồi cả hai cùng diễn):
+
+- *trao / dâng / đưa … cho*: đưa thư, kiếm, thiệp, sách; người kia đưa tay đón rồi cầm lấy.
+- *chém / giao đấu*: xông tới vung kiếm; đối thủ hoảng hốt, hoặc cùng vung kiếm nếu là giao đấu.
+- *quỳ / xin hàng / tạ tội*: quỳ một gối trước người kia.
+- *quát mắng / chất vấn*: bước lên chỉ tay, người kia phản ứng.
+- *ôm*: hai người ôm nhau; câu có khóc, chia tay thì ôm trong nước mắt.
+- *bắt tay*: bắt tay rồi nói chuyện vui vẻ.
+- *vỗ vai / an ủi / động viên*: đặt tay lên vai, người kia cúi đầu buồn rồi gật nhẹ.
+- *cãi nhau / tranh cãi / to tiếng*: hai người thay phiên chỉ tay.
+
+Câu có ý ép buộc hay phủ định ("dụ ông đầu hàng", "không chịu quỳ") và các cụm như "ôm mặt", "ôm mộng" không bị dựng thành hành động.
+
+**Kịch hóa đối đáp:** kịch bản thường chỉ có lời người kể, nên AI chọn 3–6 khoảnh khắc cao trào và chèn 2–4 lượt lời ngắn giữa các nhân vật, ngay sau câu kể dẫn tới đó. Lời kể giữ nguyên.
+
+1. Trong hộp Đạo diễn AI, bấm **AI kịch hóa & dựng** (hoặc tick *Chế độ miễn phí*, chép lệnh sang AI bản web rồi dán JSON trả về).
+2. App tự lưu phiên bản cũ trước khi đổi, rồi dựng lại cảnh ngay.
+3. **Tạo lại giọng đọc** cho các câu mới.
+4. Đọc lướt các câu mới trong trang Kịch bản. Không ưng thì bấm **AI kịch hóa lại** (thay toàn bộ lời kịch hóa cũ) hoặc **Gỡ lời kịch hóa**.
+
+App tự loại câu có năm/con số không có trong lời kể, câu của nhân vật không có trong phim và câu gần như lặp lại một câu đã có (ví dụ nói trước câu nói nổi tiếng ở cảnh sau). Phim lịch sử dùng xưng hô thời đại (ta/ngươi, trẫm/khanh); kênh khác dùng xưng hô đời thường (mẹ/con, anh/em, tớ/cậu). Câu kịch hóa không bị chèn khung chữ to hay đạo cụ (đã có phụ đề) và không đưa vào kiểm chứng sự kiện, vì đó là lời dựng lại chứ không phải tư liệu.
+
+**Mẹo viết lời kể để nhân vật diễn tốt:**
+
+- Lần đầu nhắc ai thì gọi đủ danh xưng + tên ("cậu bé Nam", "tướng Trần Bình Trọng"), sau đó gọi tắt hoặc "ông", "cô ấy".
+- Viết người làm đứng trước động từ, người nhận đứng sau: "Nam đưa cho mẹ tấm thiệp", "cô giáo Lan bắt tay Nam".
+- Câu nhân vật nói thẳng thì tách thành một câu thoại riêng, gán cho nhân vật đó và chọn người nghe ở ô **Nói với** (Studio).
+- Mỗi trường đoạn nên xoay quanh 2–3 người; nhiều hơn sẽ chỉ có 3 người lên sân khấu.
+- Đặt phe (ta/địch) và tên gọi khác cho nhân vật trong **Xưởng nhân vật** nếu Đạo diễn xếp sai bên hoặc không nhận ra.
+
+### Bước 5: Chỉnh trong Studio
 
 Vào **Studio dựng phim**.
 
@@ -88,7 +133,8 @@ Vào **Studio dựng phim**.
 - Kéo các khối trên dòng thời gian để đổi thời điểm; bấm vào nhân vật, chữ, đạo cụ trên sân khấu để chỉnh.
 - Chế độ Nhân vật tự diễn: chọn cảnh, mục **Nhân vật diễn** cho chọn tối đa 3 người luôn có mặt cả cảnh (bấm Đạo diễn dựng lại để áp dụng). Nhân vật bạn tự kéo vào cảnh được giữ nguyên.
 - Chọn cảnh, trong bảng phải có mục **Quần chúng** (nhân vật gốc, động tác, đồ cầm, số người, vị trí, xa–gần, số hàng) và **Ánh sáng** (đèn dầu, nến, lửa, đuốc, cửa sổ, trăng; độ tối phần còn lại).
-- Chọn nhân vật để đổi **cảm xúc** (có thêm *Quyết tâm*), **động tác** (cầm, giơ cao, kéo, đẩy) và **đồ cầm trên tay** (giáo, kiếm, cờ, đuốc, đèn lồng, cuộn thư, sách, cuốc, bút lông, dây thừng).
+- Chọn nhân vật để đổi **cảm xúc** (có thêm *Quyết tâm*), **động tác** (cầm, giơ cao, kéo, đẩy, quỳ, chém, trao đồ, ôm, bắt tay, vỗ vai an ủi) và **đồ cầm trên tay** (giáo, kiếm, cờ, đuốc, đèn lồng, cuộn thư, sách, cuốc, bút lông, dây thừng).
+- Chọn một câu thoại của nhân vật, ô **Nói với** chọn người nghe: người đó sẽ quay sang và phản ứng, máy quay dùng góc qua vai.
 - Chọn đạo cụ, tick **Khung ảnh tư liệu** để đóng khung kiểu ảnh cũ có chú thích và dòng "Nguồn: …".
 - Trong **Xưởng nhân vật** chỉnh **phe trong truyện** (ta/địch), **tên gọi khác** (để Đạo diễn nhận ra trong lời kể, vd "vua Quang Trung, Nguyễn Huệ"), **độ tuổi** (trẻ em nhỏ hơn, người già lưng hơi còng), **màu quần** và **nét riêng trên mặt** (nếp nhăn, quầng mắt, râu lún phún, sẹo, tàn nhang, nốt ruồi).
 - Bảng phải còn có: nhạc nền (có thể tải nhạc MP3/WAV riêng), kiểu phụ đề (8 kiểu), chuyển cảnh mặc định, giọng người kể.
@@ -100,14 +146,14 @@ Vào **Studio dựng phim**.
 - Chọn cảnh, mục **Âm thanh trường đoạn** cho đổi tâm trạng nhạc (có cả *Lặng*, tức không nhạc) và bật/tắt từng tiếng nền. Bấm *tự nhận* để trả lại cho máy chọn.
 - Phím tắt xem ở mục 9.
 
-### Bước 5: Soát lỗi
+### Bước 6: Soát lỗi
 
 - **Soát hình** (menu Công cụ): AI xem các khung hình chính và chỉ ra bối cảnh lệch, chữ che mặt, đạo cụ sai thời đại, khung bị cắt… Bấm sửa từng lỗi hoặc **Sửa tự động**. Có chế độ dán miễn phí: tải ảnh ghép và prompt, dán vào AI bản web.
 - **Soát chuyển động** (thẻ **Chuyển động** trong cửa sổ Soát hình): bắt lỗi chỉ lộ ra khi phim chạy — chữ/đạo cụ chớp nhoáng, máy zoom/lia gắt, nhân vật trượt không bước chân hoặc đi vào quá nhanh, nhầm người nói, chữ chồng nhau. Phần **kiểm tra bằng luật** miễn phí: bấm **Làm mượt N chỗ** hoặc **Sửa** từng dòng. Bấm **AI soát chuyển động** để AI xem các dải 4 khung liên tiếp (M1, M2…) ở đoạn nhiều chuyển động; bản sửa "làm mượt" bớt zoom/lia, cho nhân vật đi chậm lại và giữ chữ đủ lâu. Lỗi chuyển động cũng hiện trong Soát phim (QA) và sửa được bằng nút sửa nhanh.
 - **Soát phim (QA)** (menu Công cụ): kiểm lỗi kỹ thuật như câu chưa có giọng, chữ quá dài, ký tự lạ, sự kiện bị nghi sai. Nhiều lỗi có nút sửa nhanh.
 - **Đa dạng kênh** (trang Kịch bản): so với các video cùng chủ đề trước đó để tránh lặp bối cảnh, câu mở đầu, kiểu tiêu đề.
 
-### Bước 6: Xuất và đăng
+### Bước 7: Xuất và đăng
 
 - **Ảnh bìa:** tạo ảnh 1080p có chữ lớn, nhãn góc, mũi tên chỉ điểm.
 - **Cắt Shorts:** app chọn 1–3 đoạn hay nhất của video dài, cắt thành video dọc 30–60 giây kèm câu mời xem bản đầy đủ.
@@ -119,7 +165,7 @@ Một file dọc 9:16 đăng được cùng lúc lên YouTube Shorts, TikTok và
 ## 4. Phiên bản và hoàn tác
 
 - `Ctrl + Z` / `Ctrl + Y` để hoàn tác hoặc làm lại thao tác tay.
-- Trước mỗi thao tác AI (biên tập lời, vẽ hình, góc máy, tạo giọng, soát hình), app tự lưu một **phiên bản**. Mở ô chọn dự án trên thanh trên cùng → **Phiên bản** để xem bản đó khác gì và khôi phục. App giữ 10 bản gần nhất cho mỗi dự án; khôi phục cũng lưu bản hiện tại trước nên không bao giờ mất.
+- Trước mỗi thao tác AI (biên tập lời, kịch hóa, vẽ hình, góc máy, tạo giọng, soát hình), app tự lưu một **phiên bản**. Mở ô chọn dự án trên thanh trên cùng → **Phiên bản** để xem bản đó khác gì và khôi phục. App giữ 10 bản gần nhất cho mỗi dự án; khôi phục cũng lưu bản hiện tại trước nên không bao giờ mất.
 
 ## 5. Sản xuất hàng loạt
 
@@ -171,6 +217,7 @@ Tập ở trạng thái **cần duyệt**: mở dự án đó, đọc lý do, s�
 - [ ] Điểm nền tảng định đăng đạt từ 80.
 - [ ] Mọi câu đã có giọng đọc (bước "Giọng đọc" có dấu tích).
 - [ ] Kiểm chứng sự kiện không còn mục "sai".
+- [ ] Đã đọc lướt các câu kịch hóa (nếu có) và thấy hợp với nhân vật, đúng tinh thần sự việc.
 - [ ] Soát hình đạt từ 7/10 và không còn lỗi nặng.
 - [ ] Thẻ Chuyển động báo "Không thấy lỗi chuyển động nào".
 - [ ] Soát phim (QA) không còn lỗi đỏ.

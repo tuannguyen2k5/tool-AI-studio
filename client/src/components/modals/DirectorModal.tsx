@@ -267,7 +267,7 @@ export const DirectorModal: React.FC = () => {
                 </label>
               </div>
               <p className="text-slate-400 leading-relaxed">
-                AI chọn vài khoảnh khắc cao trào (đối mặt, dụ hàng, ra lệnh, bàn kế…) và cho các nhân vật nói với nhau 2–4 lượt
+                AI chọn vài khoảnh khắc cao trào (đối mặt, ra lệnh, cãi nhau, xin lỗi, an ủi…) và cho các nhân vật nói với nhau 2–4 lượt
                 ngay sau câu kể dẫn tới đó. Đạo diễn sẽ dựng cảnh đối đáp: người nghe quay sang, góc máy qua vai. Lời kể giữ nguyên;
                 câu có năm/con số không có trong lời kể bị loại. Lời kịch hóa không đưa vào kiểm chứng sự kiện.
                 {dramatizedCount(project) > 0 && (
