@@ -65,6 +65,7 @@ Mở menu **Công cụ** trên thanh trên cùng.
 - **Phân cảnh:** xem mỗi địa điểm trong truyện đang dùng bối cảnh nào. Cùng một nơi thì luôn cùng một bối cảnh. Nơi nào khớp kém sẽ được đánh dấu; bạn có thể đổi bối cảnh, bấm **AI vẽ riêng**, bật/tắt biến thể theo giờ trong ngày, hoặc **Về bối cảnh gốc**.
 - **AI vẽ hình:** AI đọc kịch bản rồi thiết kế nhân vật và vẽ bối cảnh vector riêng. Bối cảnh vẽ ra được tự chấm điểm; nếu dưới 65 điểm, AI vẽ lại một lần.
 - **Đạo diễn AI:** chia góc máy, cho nhân vật diễn, thêm chữ nhấn và đạo cụ theo lời kể. Chọn nhịp dựng: **Nhẹ nhàng** (video dài, kể chuyện), **Cân bằng**, hoặc **Sôi động** (TikTok, Reels). Chạy lại sau khi có giọng để khớp từng chữ. Những gì bạn sửa tay sẽ được giữ lại khi chạy lại.
+- **Dàn cảnh tự động:** với kênh lịch sử, khi lời kể nhắc tới đoàn quân, dân làng… Đạo diễn thêm **quần chúng** đang làm đúng việc (kéo pháo, hành quân, reo hò, cày ruộng, hoảng loạn). Khi có đèn dầu, nến, đống lửa, đuốc, ánh trăng (hoặc cảnh đêm trong nhà), Đạo diễn thêm **nguồn sáng** với quầng sáng ấm và góc tối.
 
 ### Bước 4: Chỉnh trong Studio
 
@@ -72,6 +73,10 @@ Vào **Studio dựng phim**.
 
 - Giữa là sân khấu xem trước, dưới là dòng thời gian (cảnh, chữ, lời thoại, động tác, đạo cụ), bên phải là bảng thuộc tính của thứ đang chọn.
 - Kéo các khối trên dòng thời gian để đổi thời điểm; bấm vào nhân vật, chữ, đạo cụ trên sân khấu để chỉnh.
+- Chọn cảnh, trong bảng phải có mục **Quần chúng** (nhân vật gốc, động tác, đồ cầm, số người, vị trí, xa–gần, số hàng) và **Ánh sáng** (đèn dầu, nến, lửa, đuốc, cửa sổ, trăng; độ tối phần còn lại).
+- Chọn nhân vật để đổi **cảm xúc** (có thêm *Quyết tâm*), **động tác** (cầm, giơ cao, kéo, đẩy) và **đồ cầm trên tay** (giáo, kiếm, cờ, đuốc, đèn lồng, cuộn thư, sách, cuốc, bút lông, dây thừng).
+- Chọn đạo cụ, tick **Khung ảnh tư liệu** để đóng khung kiểu ảnh cũ có chú thích và dòng "Nguồn: …".
+- Trong **Xưởng nhân vật** chỉnh **độ tuổi** (trẻ em nhỏ hơn, người già lưng hơi còng), **màu quần** và **nét riêng trên mặt** (nếp nhăn, quầng mắt, râu lún phún, sẹo, tàn nhang, nốt ruồi).
 - Bảng phải còn có: nhạc nền (có thể tải nhạc MP3/WAV riêng), kiểu phụ đề (8 kiểu), chuyển cảnh mặc định, giọng người kể.
 - Phím tắt xem ở mục 9.
 

@@ -7,6 +7,7 @@
  * Mọi thứ do Đạo diễn tạo có id bắt đầu bằng "dir_" nên chạy lại chỉ thay phần của nó,
  * giữ nguyên đạo cụ / chữ / động tác người dùng tự thêm.
  */
+import { stageSceneExtras } from './staging.js';
 import { isSameLocation, unjustifiedRepeatRatio } from '../utils/location.js';
 import type {
   ActionClip,
@@ -139,7 +140,7 @@ function signatureOf(item: DirectedItem): string {
 }
 
 function sceneLists(scene: Scene): DirectedItem[][] {
-  return [scene.texts, scene.props, scene.actions, scene.actors];
+  return [scene.texts, scene.props, scene.actions, scene.actors, scene.crowd ?? [], scene.lights ?? []];
 }
 
 /**
@@ -183,6 +184,8 @@ function removeSuppressed(scene: Scene, suppressed: Set<string>): void {
   scene.texts = scene.texts.filter((t) => !suppressed.has(t.id));
   scene.props = scene.props.filter((p) => !suppressed.has(p.id));
   scene.actions = scene.actions.filter((a) => !suppressed.has(a.id) && !goneActors.has(a.actorId));
+  if (scene.crowd) scene.crowd = scene.crowd.filter((g) => !suppressed.has(g.id));
+  if (scene.lights) scene.lights = scene.lights.filter((l) => !suppressed.has(l.id));
 }
 
 function collectSignatures(project: MovieProject): Record<string, string> {
@@ -349,6 +352,8 @@ function directScene(
   scene.actors = stripDirector(scene.actors);
 
   const presenter = ensurePresenter(project, scene, aspect);
+  // Dàn cảnh: quần chúng & nguồn sáng theo lời kể
+  stageSceneExtras(project, scene, presenter, aspect);
   const vertical = aspect === '9:16';
   const others = scene.actors.filter((a) => a.id !== presenter.id);
   // Hai người: đứng đối diện nhau
@@ -783,6 +788,8 @@ export function clearDirection(input: MovieProject): MovieProject {
     s.props = stripDirector(s.props);
     s.actions = stripDirector(s.actions);
     s.actors = stripDirector(s.actors);
+    if (s.crowd) s.crowd = stripDirector(s.crowd);
+    if (s.lights) s.lights = stripDirector(s.lights);
     delete s.shots;
   }
   if (project.director) {

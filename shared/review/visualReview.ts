@@ -44,7 +44,7 @@ const ISSUE_TYPES: VisualIssueType[] = [
   'low_contrast',
   'other',
 ];
-const EMOTIONS: EmotionId[] = ['neutral', 'happy', 'surprised', 'angry', 'sad', 'thinking', 'worried', 'smug'];
+const EMOTIONS: EmotionId[] = ['neutral', 'happy', 'surprised', 'angry', 'sad', 'thinking', 'worried', 'smug', 'determined'];
 
 export const ISSUE_LABELS: Record<VisualIssueType, string> = {
   background_mismatch: 'Bối cảnh không khớp lời kể',
@@ -86,8 +86,10 @@ export function sceneVisualSignature(project: MovieProject, sc: Scene): string {
       sc.atmosphere ?? 'none',
       sc.actors,
       sc.texts.map((t) => [t.id, t.text, t.x, t.y, t.startTime, t.duration]),
-      sc.props.map((p) => [p.id, p.propId, p.x, p.y, p.scale, p.startTime, p.duration]),
+      sc.props.map((p) => [p.id, p.propId, p.x, p.y, p.scale, p.startTime, p.duration, p.frame ?? null]),
       sc.shots ?? sc.camera,
+      sc.crowd ?? null,
+      sc.lights ?? null,
     ])
   );
 }
@@ -179,6 +181,14 @@ export function describeFrame(project: MovieProject, pick: ReviewFramePick): str
     `  Nhân vật: ${actors.join('; ') || '(không)'}`,
     `  Chữ trên hình: ${texts.join('; ') || '(không)'}`,
     `  Đạo cụ: ${props.join('; ') || '(không)'}`,
+    ...(sc.crowd?.length
+      ? [
+          `  Quần chúng (cố ý, không phải lỗi): ${sc.crowd
+            .map((g) => `${g.count} ${(project.characters.find((c) => c.id === g.characterId) ?? getCharacterPreset(g.characterId)).name} đang ${g.animation ?? 'idle'}`)
+            .join('; ')}`,
+        ]
+      : []),
+    ...(sc.lights?.length ? [`  Ánh sáng: ${sc.lights.map((l) => l.kind).join(', ')} — phần ngoài quầng sáng tối là chủ ý`] : []),
   ].join('\n');
 }
 

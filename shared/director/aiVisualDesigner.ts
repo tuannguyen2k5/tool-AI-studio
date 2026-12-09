@@ -1,3 +1,4 @@
+import { cleanAge, cleanFaceDetails } from '../utils/stagingSchema.js';
 import type {
   AtmosphereEffect,
   CharacterCustomLayer,
@@ -274,6 +275,9 @@ QUY TẮC THIẾT KẾ NHÂN VẬT (nếu tạo/sửa nhân vật):
 - "headwear": ${VALID_HEADWEAR.join(' | ')}
 - "hairStyle": ${VALID_HAIRSTYLES.join(' | ')}
 - "beard": "none" | "mustache" | "goatee" | "full"
+- "age": "child" | "young" | "adult" | "elder" (người già tự có nếp nhăn, quầng mắt, hơi khom)
+- "faceDetails": mảng chọn trong wrinkles | eye_bags | stubble | scar | freckles | mole — nét riêng giúp các nhân vật khác hẳn nhau (vd lão tướng: ["scar","stubble"])
+- "pantsColor": màu quần hex (tùy chọn)
 - "voiceId": chọn trong vi-VN-NamMinhNeural (nam) | vi-VN-HoaiMyNeural (nữ) | en-US-AndrewNeural | en-US-AriaNeural
 - "customLayers": mảng tối đa 6 chi tiết vector phụ kiện đặc trưng (áo choàng, huy hiệu, vương miện phụ, túi, vũ khí, vầng sáng...) với anchor "back" | "body" | "head", tọa độ theo đơn vị chiều cao nhân vật u (gốc (0,0) ở chân, đầu quanh y=-0.78, vai y=-0.56).
 
@@ -298,6 +302,8 @@ TRẢ VỀ DUY NHẤT 1 OBJECT JSON THUẦN (không giải thích):
       "glasses": false,
       "beard": "none",
       "cheekBlush": false,
+      "age": "adult",
+      "faceDetails": ["stubble"],
       "voiceId": "vi-VN-NamMinhNeural",
       "voiceRate": 1.0,
       "voicePitch": 0,
@@ -371,6 +377,15 @@ export function parseVisualDesignReply(
             : existing?.beard || 'none',
           cheekBlush:
             typeof c?.cheekBlush === 'boolean' ? c.cheekBlush : Boolean(existing?.cheekBlush),
+          ...((cleanAge(c?.age) ?? existing?.age) ? { age: cleanAge(c?.age) ?? existing?.age } : {}),
+          ...((cleanFaceDetails(c?.faceDetails) ?? existing?.faceDetails)
+            ? { faceDetails: cleanFaceDetails(c?.faceDetails) ?? existing?.faceDetails }
+            : {}),
+          ...(typeof c?.pantsColor === 'string' && /^#[0-9a-f]{6}$/i.test(c.pantsColor)
+            ? { pantsColor: c.pantsColor }
+            : existing?.pantsColor
+              ? { pantsColor: existing.pantsColor }
+              : {}),
           voiceId: VALID_VOICES.has(String(c?.voiceId))
             ? String(c.voiceId)
             : existing?.voiceId || voiceFallback,

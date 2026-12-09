@@ -8,6 +8,18 @@ import { NICHE_PACKS } from '../niches/nichePacks.js';
 import { diversifyProjectBackgrounds } from './backgroundDiversifier.js';
 import { unjustifiedRepeatRatio } from './location.js';
 import { planLocations } from '../director/locationBible.js';
+import {
+  ANIMATIONS,
+  cleanAge,
+  cleanAnimation,
+  cleanCrowd,
+  cleanEmotion,
+  cleanFaceDetails,
+  cleanHeldItem,
+  cleanLights,
+  EMOTIONS,
+  HELD_ITEMS,
+} from './stagingSchema.js';
 
 export type DialogueDensity = 'short' | 'medium' | 'deep';
 
@@ -131,9 +143,11 @@ DANH SÁCH ID HỢP LỆ (CHỈ DÙNG CÁC ID SAU):
 - bgm hợp lệ: ${VALID_BGM_PRESETS.join(', ')}
 - atmosphere hợp lệ: ${VALID_ATMOSPHERE_IDS.join(', ')}
 - propId: ${VALID_PROP_IDS.join(', ')}
-- emotion: neutral, happy, surprised, angry, sad, thinking, worried, smug
-- animation: idle, talk, walk, wave, point, think, shock, celebrate, bow, run, jump, clap, shrug, dance, nod, facepalm
+- emotion: ${EMOTIONS.join(', ')}
+- animation: ${ANIMATIONS.join(', ')} (hold/raise/pull/push = cầm, giơ cao, kéo, đẩy đồ vật)
+- holding (đồ cầm tay của actor): ${HELD_ITEMS.join(', ')}
 - sfx: none, pop, whoosh, coin, stamp, drum, ding, alert, paper
+${DRESSING_HINT}
 
 CẤU TRÚC JSON BẮT BUỘC:
 {
@@ -233,8 +247,10 @@ ${storytellingRules(spec, params.aspectRatio === '9:16')}
 - backgroundId ưu tiên cho ngách: ${formatBgLabels(nichePack.recommendedBackgrounds)}
 - Toàn bộ backgroundId hợp lệ: ${VALID_BG_IDS.join(', ')}
 - propId hợp lệ: ${VALID_PROP_IDS.join(', ')}
-- emotion: neutral, happy, surprised, angry, sad, thinking, worried, smug
-- animation: idle, talk, walk, wave, point, think, shock, celebrate, bow, run, jump, clap, shrug, dance, nod, facepalm
+- emotion: ${EMOTIONS.join(', ')}
+- animation: ${ANIMATIONS.join(', ')}
+- holding: ${HELD_ITEMS.join(', ')}
+${DRESSING_HINT}
 - Ngôn ngữ: ${params.language === 'vi' ? 'Tiếng Việt' : 'English'}
 
 Trả về JSON thuần dạng:
@@ -304,6 +320,13 @@ Hãy trả lời rõ bằng tiếng Việt theo 4 phần:
 4. Gợi ý 5 Tiêu đề CTR cao + Ý tưởng Thumbnail 3 yếu tố + 1 caption Facebook Reels kèm lời mời chia sẻ.`;
 }
 
+/** Hướng dẫn dàn cảnh (quần chúng, ánh sáng, ảnh tư liệu) — tùy chọn, dùng khi lời kể cần */
+const DRESSING_HINT = `- Tùy chọn dàn cảnh trong mỗi scene (chỉ thêm khi lời kể thật sự nói tới):
+  • "crowd": [{"characterId": "linh_tay_son", "count": 5, "x0": 0.45, "x1": 0.92, "y": 0.8, "animation": "pull", "emotions": ["determined","angry"], "holding": "spear", "ropeToX": 1.05}] — đoàn quân/dân làng cùng làm một việc (ropeToX: kéo dây tới vật ở điểm x).
+  • "lights": [{"kind": "lamp|candle|fire|torch|window|moon", "x": 0.25, "y": 0.84}] — cảnh có đèn dầu, nến, đống lửa… (phần còn lại tối dần).
+  • prop ảnh tư liệu: thêm "frame": "photo", "caption": "chú thích ngắn", "source": "nguồn" vào prop.
+  • actor: "holding" để nhân vật cầm đồ vật (vd tướng cầm kiếm, lính cầm giáo).`;
+
 const RawProjectSchema = z.object({
   id: z.string().optional(),
   title: z.string().min(1).default('Phim AI Mới'),
@@ -365,6 +388,9 @@ export function repairAndValidateProjectJson(
         name: String(c.name || preset.name),
         role: String(c.role || preset.role),
         gender: c.gender === 'female' || c.gender === 'robot' ? c.gender : preset.gender,
+        ...(cleanAge(c.age) ? { age: cleanAge(c.age) } : {}),
+        ...(cleanFaceDetails(c.faceDetails) ? { faceDetails: cleanFaceDetails(c.faceDetails) } : {}),
+        ...(typeof c.pantsColor === 'string' && /^#[0-9a-f]{6}$/i.test(c.pantsColor) ? { pantsColor: c.pantsColor } : {}),
       };
     });
 
@@ -397,8 +423,9 @@ export function repairAndValidateProjectJson(
               y: typeof a.y === 'number' ? Math.max(0.55, Math.min(0.96, a.y)) : 0.85,
               scale: typeof a.scale === 'number' ? a.scale : 1,
               flipX: Boolean(a.flipX),
-              emotion: a.emotion || 'neutral',
-              animation: a.animation || 'idle',
+              emotion: cleanEmotion(a.emotion),
+              animation: cleanAnimation(a.animation),
+              ...(cleanHeldItem(a.holding) ? { holding: cleanHeldItem(a.holding) } : {}),
             };
           })
         : [];
@@ -454,6 +481,9 @@ export function repairAndValidateProjectJson(
             duration: typeof p.duration === 'number' ? p.duration : 2.5,
             sfx: p.sfx || 'pop',
             entrance: p.entrance || 'pop',
+            ...(p.frame === 'photo' ? { frame: 'photo' as const } : {}),
+            ...(typeof p.caption === 'string' && p.caption.trim() ? { caption: p.caption.trim().slice(0, 80) } : {}),
+            ...(typeof p.source === 'string' && p.source.trim() ? { source: p.source.trim().slice(0, 80) } : {}),
           }))
         : [];
 
@@ -484,6 +514,20 @@ export function repairAndValidateProjectJson(
         dialogues,
         actions,
         props,
+        ...(() => {
+          const key = String(sc.id || sIdx + 1);
+          const crowd = cleanCrowd(sc.crowd, key, (cid) => {
+            const ok = characters.some((c: any) => c.id === cid) || CHARACTER_PRESETS.some((p) => p.id === cid);
+            if (ok) ensureChar(cid);
+            return ok;
+          });
+          const lights = cleanLights(sc.lights, key);
+          return {
+            ...(crowd ? { crowd } : {}),
+            ...(lights ? { lights } : {}),
+            ...(typeof sc.darkness === 'number' ? { darkness: Math.max(0, Math.min(0.9, sc.darkness)) } : {}),
+          };
+        })(),
       };
     });
 

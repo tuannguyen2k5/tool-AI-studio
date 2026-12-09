@@ -11,6 +11,8 @@ import type {
 import { drawBackground } from './backgrounds.js';
 import { drawCharacter, getCharacterPreset } from './characters.js';
 import { drawProp } from './props.js';
+import { buildCrowdMembers, crowdVisible } from './crowd.js';
+import { drawLightSources, drawSceneLighting } from './lighting.js';
 import { drawBrandWatermark } from '../brand/brandKit.js';
 import { drawProjectSubtitle } from './captions.js';
 import {
@@ -157,7 +159,7 @@ function drawSingleSceneContent(
           isHostCharacter(a.characterId, project.characters.find((c) => c.id === a.characterId) ?? getCharacterPreset(a.characterId))
         )?.id
       : undefined;
-  for (const actor of actorsSorted) {
+  const drawActor = (actor: SceneActor) => {
     const charDef =
       project.characters.find((c) => c.id === actor.characterId) ??
       getCharacterPreset(actor.characterId);
@@ -165,6 +167,7 @@ function drawSingleSceneContent(
     const activeAction = findActiveAction(scene.actions, actor, localT);
     const anim = activeAction?.animation ?? actor.animation ?? 'idle';
     const emotion = activeAction?.emotion ?? actor.emotion ?? 'neutral';
+    const holding = activeAction?.holding ?? actor.holding;
 
     let nx = actor.x;
     let ny = actor.y;
@@ -219,12 +222,70 @@ function drawSingleSceneContent(
       mouthOpen,
       mouthShape,
       artStyle: project.artStyle,
+      holding,
       isSelected:
         options.interactive &&
         options.selection?.kind === 'actor' &&
         options.selection.id === actor.id,
     });
+  };
+
+  // Vật phát sáng (đèn, nến, lửa) đứng sau nhân vật
+  if (scene.lights?.length) drawLightSources(ctx, scene, w, h, globalTimeSec, project.artStyle);
+
+  // Diễn viên + quần chúng, xếp theo chiều sâu (y nhỏ = xa hơn, vẽ trước)
+  type Drawable = { y: number; order: number; draw: () => void };
+  const drawables: Drawable[] = actorsSorted.map((a, i) => ({ y: a.y, order: i, draw: () => drawActor(a) }));
+  for (const g of scene.crowd ?? []) {
+    if (!crowdVisible(g, localT)) continue;
+    const members = buildCrowdMembers(project, g);
+    const hands: { x: number; y: number }[] = [];
+    let drawn = 0;
+    members.forEach((m, k) => {
+      drawables.push({
+        y: m.y - 0.0001 * k,
+        order: 1000 + k,
+        draw: () => {
+          const pos = projectActorCoords(m.x, m.y, w, h, project.aspectRatio);
+          const r = drawCharacter(ctx, m.char, {
+            px: pos.px,
+            py: pos.py,
+            unit: pos.unit,
+            scale: m.scale,
+            flipX: m.flipX,
+            emotion: m.emotion,
+            animation: m.animation,
+            timeSec: globalTimeSec,
+            phase: m.phase,
+            artStyle: project.artStyle,
+            holding: g.holding,
+          });
+          if (m.row === 0) hands.push(r.hands.front);
+          drawn++;
+          // Dây kéo: nối tay hàng đầu tới vật được kéo, vẽ ngay sau người cuối cùng của nhóm
+          if (drawn === members.length && g.ropeToX !== undefined && hands.length > 0) {
+            const pts = [...hands].sort((p1, p2) => p1.x - p2.x);
+            const end = { x: g.ropeToX * w, y: pts.reduce((a2, p) => a2 + p.y, 0) / pts.length + h * 0.01 };
+            const seq = end.x < pts[0].x ? [end, ...pts] : [...pts, end];
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (const [col, lwK] of [['#3b2a1a', 0.012], ['#c8a165', 0.007]] as const) {
+              ctx.strokeStyle = col;
+              ctx.lineWidth = Math.max(2, h * lwK);
+              ctx.beginPath();
+              ctx.moveTo(seq[0].x, seq[0].y);
+              for (let q = 1; q < seq.length; q++) ctx.lineTo(seq[q].x, seq[q].y);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        },
+      });
+    });
   }
+  drawables.sort((a, b) => a.y - b.y || a.order - b.order);
+  for (const d of drawables) d.draw();
 
   // 4. Props active at localT
   for (const prop of scene.props) {
@@ -244,6 +305,9 @@ function drawSingleSceneContent(
       imageCache: options.imageCache,
     });
   }
+
+  // Ánh sáng: quầng sáng ấm + tối dần (sau nhân vật & đạo cụ, trước chữ)
+  if (scene.lights?.length) drawSceneLighting(ctx, scene, w, h, globalTimeSec);
 
   ctx.restore();
 

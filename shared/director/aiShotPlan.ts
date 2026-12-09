@@ -13,10 +13,10 @@ export const BEAT_TYPES: BeatType[] = [
   'hook', 'question', 'number', 'list', 'contrast', 'reveal', 'warning', 'positive', 'negative', 'cta', 'explain',
 ];
 export const SHOT_HINTS: ShotHint[] = ['wide', 'medium', 'close', 'push', 'prop', 'two'];
-const EMOTIONS: EmotionId[] = ['neutral', 'happy', 'surprised', 'angry', 'sad', 'thinking', 'worried', 'smug'];
+const EMOTIONS: EmotionId[] = ['neutral', 'happy', 'surprised', 'angry', 'sad', 'thinking', 'worried', 'smug', 'determined'];
 const ANIMATIONS: AnimationId[] = [
   'idle', 'talk', 'walk', 'wave', 'point', 'think', 'shock', 'celebrate', 'bow', 'run',
-  'jump', 'clap', 'shrug', 'dance', 'nod', 'facepalm',
+  'jump', 'clap', 'shrug', 'dance', 'nod', 'facepalm', 'hold', 'raise',
 ];
 
 /** Khóa đầu câu: chữ thường, bỏ dấu câu & khoảng trắng, 28 ký tự đầu. */

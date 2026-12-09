@@ -77,6 +77,7 @@ export interface CanvasCtx2D {
   shadowBlur: number;
   shadowOffsetX: number;
   shadowOffsetY: number;
+  globalCompositeOperation?: string;
 }
 
 export interface CanvasGradientLike {
@@ -126,6 +127,24 @@ export const ART_STYLE_CONFIGS: Record<ArtStyle, StyleConfig> = {
     paletteWarmth: 0.2,
   },
 };
+
+/**
+ * Hệ số độ dày nét theo cỡ vật đang vẽ (nhân vật to ở video 1080p thì viền dày tương ứng).
+ * Bộ vẽ nhân vật đặt tạm qua withInkScale; mặc định 1.
+ */
+let INK_SCALE = 1;
+export function withInkScale<T>(k: number, fn: () => T): T {
+  const prev = INK_SCALE;
+  INK_SCALE = k;
+  try {
+    return fn();
+  } finally {
+    INK_SCALE = prev;
+  }
+}
+export function inkScale(): number {
+  return INK_SCALE;
+}
 
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -235,7 +254,7 @@ export function drawStyledRect(
   drawRoundedRectPath(ctx, x, y, w, h, radius);
   ctx.fillStyle = fill;
   ctx.fill();
-  const lw = lineWidth * cfg.strokeWidthFactor;
+  const lw = lineWidth * cfg.strokeWidthFactor * INK_SCALE;
   if (lw > 0.2) {
     ctx.lineWidth = lw;
     ctx.lineCap = 'round';
@@ -260,7 +279,7 @@ export function drawStyledCircle(
   ctx.arc(cx, cy, Math.max(0.5, r), 0, Math.PI * 2);
   ctx.fillStyle = fill;
   ctx.fill();
-  const lw = lineWidth * cfg.strokeWidthFactor;
+  const lw = lineWidth * cfg.strokeWidthFactor * INK_SCALE;
   if (lw > 0.2) {
     ctx.lineWidth = lw;
     ctx.strokeStyle = strokeColorOverride ?? cfg.strokeColor;
@@ -284,7 +303,7 @@ export function drawStyledEllipse(
   ctx.ellipse(cx, cy, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, Math.PI * 2);
   ctx.fillStyle = fill;
   ctx.fill();
-  const lw = lineWidth * cfg.strokeWidthFactor;
+  const lw = lineWidth * cfg.strokeWidthFactor * INK_SCALE;
   if (lw > 0.2) {
     ctx.lineWidth = lw;
     ctx.strokeStyle = strokeColorOverride ?? cfg.strokeColor;

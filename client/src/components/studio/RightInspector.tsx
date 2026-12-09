@@ -1,3 +1,5 @@
+import type { HeldItemId } from '@shared/types';
+import { HELD_ITEMS, HELD_ITEM_LABELS } from '@shared/utils/stagingSchema';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -38,6 +40,7 @@ import { VoiceOptions } from '../common/VoiceOptions';
 import { getVoice } from '@shared/audio/voices';
 import { api, type BgmFileItem } from '../../api/client';
 import { VoiceRecorder } from './VoiceRecorder';
+import { SceneDressingPanel } from './SceneDressingPanel';
 
 const EMOTIONS: { id: EmotionId; label: string }[] = [
   { id: 'neutral', label: 'Bình thường' },
@@ -48,6 +51,7 @@ const EMOTIONS: { id: EmotionId; label: string }[] = [
   { id: 'thinking', label: 'Suy nghĩ (?)' },
   { id: 'worried', label: 'Lo lắng' },
   { id: 'smug', label: 'Tự tin' },
+  { id: 'determined', label: 'Gồng sức / quyết tâm' },
 ];
 
 const ANIMATIONS: { id: AnimationId; label: string }[] = [
@@ -67,6 +71,10 @@ const ANIMATIONS: { id: AnimationId; label: string }[] = [
   { id: 'dance', label: 'Nhảy múa' },
   { id: 'nod', label: 'Gật đầu' },
   { id: 'facepalm', label: 'Úp mặt' },
+  { id: 'hold', label: 'Cầm đồ vật' },
+  { id: 'raise', label: 'Giơ cao đồ vật' },
+  { id: 'pull', label: 'Kéo' },
+  { id: 'push', label: 'Đẩy' },
 ];
 
 export const RightInspector: React.FC = () => {
@@ -334,6 +342,29 @@ export const RightInspector: React.FC = () => {
               </select>
             </div>
             <div>
+              <label className="text-[11px] text-slate-400">Cầm trên tay</label>
+              <select
+                value={selectedActor.holding ?? ''}
+                onChange={(e) =>
+                  mutateProject((d) => {
+                    const a = d.scenes[selectedSceneIndex]?.actors.find((x) => x.id === selectedActor.id);
+                    if (!a) return;
+                    if (e.target.value) a.holding = e.target.value as HeldItemId;
+                    else delete a.holding;
+                  })
+                }
+                className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
+              >
+                <option value="">— Không cầm gì —</option>
+                {HELD_ITEMS.map((h) => (
+                  <option key={h} value={h}>
+                    {HELD_ITEM_LABELS[h]}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[10px] text-slate-500 mt-1">Hợp với động tác “Cầm đồ vật” hoặc “Giơ cao đồ vật”.</p>
+            </div>
+            <div>
               <label className="text-[11px] text-slate-400">
                 Kích thước: {selectedActor.scale.toFixed(2)}x
               </label>
@@ -398,6 +429,47 @@ export const RightInspector: React.FC = () => {
                 className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
               />
             </div>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selectedProp.frame === 'photo'}
+                onChange={(e) =>
+                  mutateProject((d) => {
+                    const p = d.scenes[selectedSceneIndex]?.props.find((x) => x.id === selectedProp.id);
+                    if (!p) return;
+                    if (e.target.checked) p.frame = 'photo';
+                    else delete p.frame;
+                  })
+                }
+              />
+              <span>Khung ảnh tư liệu (viền ảnh, chú thích & nguồn)</span>
+            </label>
+            {selectedProp.frame === 'photo' && (
+              <>
+                <input
+                  value={selectedProp.caption || ''}
+                  onChange={(e) =>
+                    mutateProject((d) => {
+                      const p = d.scenes[selectedSceneIndex]?.props.find((x) => x.id === selectedProp.id);
+                      if (p) p.caption = e.target.value;
+                    }, false)
+                  }
+                  placeholder="Chú thích, vd: Bản phục dựng nỏ thần"
+                  className="w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
+                />
+                <input
+                  value={selectedProp.source || ''}
+                  onChange={(e) =>
+                    mutateProject((d) => {
+                      const p = d.scenes[selectedSceneIndex]?.props.find((x) => x.id === selectedProp.id);
+                      if (p) p.source = e.target.value;
+                    }, false)
+                  }
+                  placeholder="Nguồn ảnh, vd: Bảo tàng Lịch sử Quốc gia"
+                  className="w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
+                />
+              </>
+            )}
             <div>
               <label className="text-[11px] text-slate-400">Tiếng động (SFX)</label>
               <select
@@ -1023,6 +1095,7 @@ export const RightInspector: React.FC = () => {
                     ))}
                   </select>
                 </div>
+                <SceneDressingPanel />
                 {selectedSceneIndex > 0 && (
                   <div className="space-y-1">
                     <label className="text-[10px] text-slate-400">

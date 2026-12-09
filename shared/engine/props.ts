@@ -94,6 +94,76 @@ function fillFittedText(
   ctx.fillText(text, x, y, maxWidth);
 }
 
+/**
+ * Khung "ảnh tư liệu": viền trắng kiểu ảnh in, 2 miếng băng dính, chú thích & nguồn bên dưới.
+ * Trong khung là ảnh tải lên (cắt vừa khung) hoặc chính hình vẽ của đạo cụ, phủ chút màu ảnh cũ.
+ */
+function drawPhotoFrame(ctx: CanvasCtx2D, prop: PropClip, s: number, opts: DrawPropOptions, img: unknown): void {
+  const art = opts.artStyle;
+  const fw = s * 1.08;
+  const pw = fw - s * 0.08;
+  const ph = s * 0.74;
+  const bottom = prop.caption || prop.source ? s * 0.24 : s * 0.08;
+  const fh = s * 0.04 + ph + bottom;
+  const top = -fh / 2;
+  ctx.save();
+  if (!prop.rotation) ctx.rotate(-0.045);
+  // Bóng đổ của tấm ảnh
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  drawRoundedRectPath(ctx, -fw / 2 + s * 0.025, top + s * 0.03, fw, fh, 4);
+  ctx.fill();
+  drawStyledRect(ctx, -fw / 2, top, fw, fh, '#fbfaf5', art, 2, 4);
+  const px = -pw / 2;
+  const py = top + s * 0.04;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(px, py, pw, ph);
+  ctx.clip();
+  ctx.fillStyle = '#e7dcc4';
+  ctx.fillRect(px, py, pw, ph);
+  const im = img as { width?: number; height?: number } | undefined;
+  if (im && ctx.drawImage && im.width && im.height) {
+    const k = Math.max(pw / im.width, ph / im.height);
+    const dw = im.width * k;
+    const dh = im.height * k;
+    ctx.drawImage(im, -dw / 2, py + ph / 2 - dh / 2, dw, dh);
+  } else {
+    drawProp(
+      ctx,
+      { ...prop, frame: undefined, caption: undefined, source: undefined, imageDataUrl: undefined, entrance: 'none', rotation: 0, scale: 1 },
+      { px: 0, py: py + ph * 0.55, unit: s * 0.82, progress: 1, artStyle: art, imageCache: opts.imageCache }
+    );
+  }
+  // Tông ảnh cũ
+  ctx.fillStyle = 'rgba(140, 105, 60, 0.16)';
+  ctx.fillRect(px, py, pw, ph);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px, py, pw, ph);
+  // Băng dính hai góc trên
+  for (const dir of [-1, 1]) {
+    ctx.save();
+    ctx.translate(dir * fw * 0.42, top + s * 0.01);
+    ctx.rotate(dir * 0.6);
+    ctx.fillStyle = 'rgba(253, 230, 138, 0.78)';
+    ctx.fillRect(-s * 0.11, -s * 0.035, s * 0.22, s * 0.07);
+    ctx.restore();
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const capY = py + ph + bottom * 0.38;
+  if (prop.caption) {
+    ctx.fillStyle = '#1f2937';
+    fillFittedText(ctx, prop.caption, 0, capY, pw * 0.96, s * 0.075, 'bold', art);
+  }
+  if (prop.source) {
+    ctx.fillStyle = '#6b7280';
+    fillFittedText(ctx, `Nguồn: ${prop.source}`, 0, prop.caption ? capY + s * 0.08 : capY, pw * 0.96, s * 0.05, 'normal', art);
+  }
+  ctx.restore();
+}
+
 export function drawProp(
   ctx: CanvasCtx2D,
   prop: PropClip,
@@ -125,7 +195,9 @@ export function drawProp(
   const stroke = ART_STYLE_CONFIGS[art].strokeColor;
   const customImg = prop.imageDataUrl ? opts.imageCache?.get(prop.imageDataUrl) : undefined;
 
-  if (customImg && ctx.drawImage) {
+  if (prop.frame === 'photo') {
+    drawPhotoFrame(ctx, prop, s, opts, customImg);
+  } else if (customImg && ctx.drawImage) {
     const iw = s * 0.96;
     const ih = s * 0.72;
     drawStyledRect(ctx, -iw / 2 - 4, -ih / 2 - 4, iw + 8, ih + 8, '#ffffff', art, 3, 10);

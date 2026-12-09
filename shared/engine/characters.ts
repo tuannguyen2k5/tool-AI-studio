@@ -5,8 +5,10 @@ import type {
   EmotionId,
   HairStyleId,
   HeadwearId,
+  HeldItemId,
   OutfitId,
 } from '../types.js';
+import { drawFaceDetails, drawHeldItem, shadeCircle, shadeHex } from './characterDetails.js';
 import {
   ART_STYLE_CONFIGS,
   type CanvasCtx2D,
@@ -15,6 +17,7 @@ import {
   drawStyledEllipse,
   drawStyledRect,
   getFontString,
+  withInkScale,
 } from './styleUtils.js';
 import { drawCharacterCustomLayers } from './customVisuals.js';
 
@@ -622,6 +625,15 @@ export interface DrawCharacterOptions {
   mouthShape?: number; // 0..5 viseme index
   artStyle?: ArtStyle;
   isSelected?: boolean;
+  /** Đồ vật trên tay trước */
+  holding?: HeldItemId;
+  /** Lệch pha chuyển động (quần chúng không cử động đồng loạt) */
+  phase?: number;
+}
+
+export interface CharacterHands {
+  front: { x: number; y: number };
+  back: { x: number; y: number };
 }
 
 export function getCharacterPreset(id: string): CharacterDef {
@@ -632,12 +644,27 @@ export function drawCharacter(
   ctx: CanvasCtx2D,
   char: CharacterDef,
   opts: DrawCharacterOptions
-): { bounds: { x: number; y: number; w: number; h: number } } {
+): { bounds: { x: number; y: number; w: number; h: number }; hands: CharacterHands } {
   const artStyle = opts.artStyle ?? 'handdrawn';
   const cfg = ART_STYLE_CONFIGS[artStyle];
   const scale = opts.scale ?? char.scaleDefault ?? 1;
-  const u = opts.unit * scale;
-  const t = opts.timeSec ?? 0;
+  const isChild = char.age === 'child';
+  const u = opts.unit * scale * (isChild ? 0.8 : 1);
+  const t = (opts.timeSec ?? 0) + (opts.phase ?? 0);
+  // Nét viền dày theo cỡ nhân vật (video 1080p không còn viền mảnh)
+  return withInkScale(Math.min(2.8, Math.max(0.75, u / 210)), () => drawCharacterInner(ctx, char, opts, artStyle, cfg, u, t, isChild));
+}
+
+function drawCharacterInner(
+  ctx: CanvasCtx2D,
+  char: CharacterDef,
+  opts: DrawCharacterOptions,
+  artStyle: ArtStyle,
+  cfg: (typeof ART_STYLE_CONFIGS)[ArtStyle],
+  u: number,
+  t: number,
+  isChild: boolean
+): { bounds: { x: number; y: number; w: number; h: number }; hands: CharacterHands } {
   const anim = opts.animation ?? 'idle';
   const emotion = opts.emotion ?? 'neutral';
 
@@ -731,6 +758,29 @@ export function drawCharacter(
     headTilt = k * 0.06;
     bobY = k * u * 0.006;
     rightArmAngle = -0.35;
+  } else if (anim === 'hold') {
+    rightArmAngle = -0.95 + Math.sin(t * 2.2) * 0.04;
+    leftArmAngle = 0.3;
+  } else if (anim === 'raise') {
+    rightArmAngle = -2.75 + Math.sin(t * 3) * 0.08;
+    leftArmAngle = 0.35;
+    bobY = -Math.abs(Math.sin(t * 3)) * u * 0.01;
+  } else if (anim === 'pull') {
+    // Ngả người ra sau, hai tay đưa ra trước nắm dây, giật theo nhịp
+    const tug = (Math.sin(t * 3.2) + 1) / 2;
+    leanAngle = -0.16 - tug * 0.07;
+    rightArmAngle = -1.4 + tug * 0.12;
+    leftArmAngle = -1.2 + tug * 0.12;
+    leftLegAngle = -0.32;
+    rightLegAngle = 0.12 + tug * 0.06;
+    bobY = tug * u * 0.01;
+  } else if (anim === 'push') {
+    const tug = (Math.sin(t * 3) + 1) / 2;
+    leanAngle = 0.24 + tug * 0.04;
+    rightArmAngle = -1.45 + tug * 0.08;
+    leftArmAngle = -1.3 + tug * 0.08;
+    leftLegAngle = 0.38;
+    rightLegAngle = -0.1 - tug * 0.05;
   } else if (anim === 'facepalm') {
     rightArmAngle = 2.92 + Math.sin(t * 3) * 0.04;
     leftArmAngle = 0.12;
@@ -740,14 +790,21 @@ export function drawCharacter(
     frontArmOverHead = true;
   }
 
+  // Người già hơi khom
+  if (char.age === 'elder' && (anim === 'idle' || anim === 'talk' || anim === 'nod' || anim === 'think')) leanAngle += 0.05;
+
   ctx.save();
   ctx.translate(opts.px, opts.py);
 
-  // Ground shadow
+  // Bóng đổ dưới chân: mềm, đậm ở giữa
   ctx.save();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  const gs = ctx.createRadialGradient(0, 0, 0, 0, 0, u * 0.27);
+  gs.addColorStop(0, 'rgba(0, 0, 0, 0.32)');
+  gs.addColorStop(0.7, 'rgba(0, 0, 0, 0.14)');
+  gs.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = gs;
   ctx.beginPath();
-  ctx.ellipse(0, 0, u * 0.24, u * 0.055, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, u * 0.27, u * 0.065, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -767,7 +824,7 @@ export function drawCharacter(
   const torsoH = u * 0.34;
   const torsoW = u * 0.28;
   const shoulderY = hipY - torsoH;
-  const headR = u * 0.195;
+  const headR = u * 0.195 * (isChild ? 1.15 : 1);
   const headCY = shoulderY - headR * 0.92 + headDrop * u;
   // Xoay đầu quanh điểm cổ (gật, nhún vai, nhảy, úp mặt)
   const withHead = (fn: () => void) => {
@@ -785,25 +842,26 @@ export function drawCharacter(
   drawCharacterCustomLayers(ctx, char.customLayers, 'back', u, t, artStyle);
 
   // 2. Legs & Shoes (thin cartoon legs like reference screenshot)
+  const pantsColor =
+    char.pantsColor ||
+    (char.outfit === 'ao_ba_ba' ? '#1f2937' : char.outfit === 'robot_body' ? char.outfitColor : shadeHex(char.outfitColor, -0.38));
   const drawLeg = (hipX: number, angle: number) => {
     ctx.save();
     ctx.translate(hipX, hipY);
     ctx.rotate(angle);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, legLen * 0.88);
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(3, u * 0.022);
-    ctx.lineCap = 'round';
-    ctx.stroke();
+    // Ống quần có khối + viền, tối hơn một chút ở mép phải
+    const legW = u * 0.068;
+    drawStyledRect(ctx, -legW / 2, -u * 0.01, legW, legLen * 0.9, pantsColor, artStyle, 2.2, legW * 0.45);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+    ctx.fillRect(legW * 0.1, legLen * 0.05, legW * 0.3, legLen * 0.75);
 
     // Shoe
     drawStyledEllipse(
       ctx,
       u * 0.025,
       legLen * 0.92,
-      u * 0.055,
-      u * 0.028,
+      u * 0.06,
+      u * 0.032,
       '#2c221e',
       artStyle,
       2
@@ -814,16 +872,18 @@ export function drawCharacter(
   drawLeg(u * 0.075, rightLegAngle);
 
   // 3. Back Arm
-  if (!backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true);
+  if (!backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true, undefined, 0, t);
 
   // 4. Torso / Outfit & AI body accessories (emblem, sash, armor plates...)
   drawOutfit(ctx, char, torsoW, torsoH, shoulderY, hipY, u, artStyle);
+  shadeTorso(ctx, char, torsoW, torsoH, shoulderY, hipY, u);
   drawCharacterCustomLayers(ctx, char.customLayers, 'body', u, t, artStyle);
 
-  if (backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true);
+  if (backArmInFront) drawArm(ctx, -torsoW * 0.45, shoulderY + u * 0.05, leftArmAngle, u, char, artStyle, true, undefined, 0, t);
 
   // 5. Front Arm
-  if (!frontArmOverHead) drawArm(ctx, torsoW * 0.45, shoulderY + u * 0.05, rightArmAngle, u, char, artStyle, false);
+  if (!frontArmOverHead)
+    drawArm(ctx, torsoW * 0.45, shoulderY + u * 0.05, rightArmAngle, u, char, artStyle, false, opts.holding, leanAngle, t);
 
   withHead(() => {
     // 6. Head & Face
@@ -850,7 +910,7 @@ export function drawCharacter(
     drawEmotionFx(ctx, emotion, headCY, headR, u, t, artStyle);
   });
 
-  if (frontArmOverHead) drawArm(ctx, torsoW * 0.45, shoulderY + u * 0.05, rightArmAngle, u, char, artStyle, false);
+  if (frontArmOverHead) drawArm(ctx, torsoW * 0.45, shoulderY + u * 0.05, rightArmAngle, u, char, artStyle, false, undefined, 0, t);
 
   ctx.restore();
 
@@ -881,7 +941,23 @@ export function drawCharacter(
     ctx.restore();
   }
 
-  return { bounds: { x: bx, y: by, w: bw, h: bh } };
+  // Vị trí bàn tay trên khung hình (để nối dây, đặt đồ vật…)
+  const armLen = u * 0.23;
+  const handAt = (sx: number, angle: number, isLeft: boolean) => {
+    const hx = isLeft ? -armLen * 0.25 : armLen * 0.25;
+    const hy = armLen;
+    const ax = sx + hx * Math.cos(angle) - hy * Math.sin(angle);
+    const ay = shoulderY + u * 0.05 + hx * Math.sin(angle) + hy * Math.cos(angle);
+    const bx2 = ax * Math.cos(leanAngle) - ay * Math.sin(leanAngle);
+    const by2 = ax * Math.sin(leanAngle) + ay * Math.cos(leanAngle) + bobY;
+    return { x: opts.px + (opts.flipX ? -bx2 : bx2), y: opts.py + by2 };
+  };
+  const hands: CharacterHands = {
+    front: handAt(torsoW * 0.45, rightArmAngle, false),
+    back: handAt(-torsoW * 0.45, leftArmAngle, true),
+  };
+
+  return { bounds: { x: bx, y: by, w: bw, h: bh }, hands };
 }
 
 function drawArm(
@@ -892,40 +968,74 @@ function drawArm(
   u: number,
   char: CharacterDef,
   artStyle: ArtStyle,
-  isLeft: boolean
+  isLeft: boolean,
+  holding?: HeldItemId,
+  bodyLean = 0,
+  t = 0
 ) {
   const cfg = ART_STYLE_CONFIGS[artStyle];
   const armLen = u * 0.23;
+  const hx = isLeft ? -armLen * 0.25 : armLen * 0.25;
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(angle);
 
-  // Sleeve / arm line
+  // Tay áo có khối: ống viền đậm, lõi màu áo, cổ tay hơi thon
+  ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.lineTo(isLeft ? -armLen * 0.25 : armLen * 0.25, armLen);
+  ctx.lineTo(hx * 0.92, armLen * 0.9);
   ctx.strokeStyle = cfg.strokeColor;
-  ctx.lineWidth = Math.max(3, u * 0.024);
-  ctx.lineCap = 'round';
+  ctx.lineWidth = u * 0.074;
+  ctx.stroke();
+  ctx.strokeStyle = char.gender === 'robot' ? char.outfitAccentColor : char.outfitColor;
+  ctx.lineWidth = Math.max(1, u * 0.074 - Math.max(2.4, u * 0.014) * cfg.strokeWidthFactor * 1.4);
+  ctx.stroke();
+  // Mặt dưới tay áo tối hơn
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
+  ctx.lineWidth = u * 0.022;
+  ctx.beginPath();
+  ctx.moveTo(u * 0.016, armLen * 0.12);
+  ctx.lineTo(hx * 0.92 + u * 0.016, armLen * 0.86);
   ctx.stroke();
 
-  // Sleeve cuff (rotated slightly along arm direction so shoulder joint is seamless)
-  ctx.save();
-  ctx.translate(isLeft ? -armLen * 0.1 : armLen * 0.1, armLen * 0.42);
-  ctx.rotate(isLeft ? 0.22 : -0.22);
-  drawStyledEllipse(ctx, 0, 0, u * 0.044, u * 0.13, char.outfitColor, artStyle, 2.5);
-  ctx.restore();
-
   // Hand
-  drawStyledCircle(
-    ctx,
-    isLeft ? -armLen * 0.25 : armLen * 0.25,
-    armLen,
-    u * 0.04,
-    char.skinColor,
-    artStyle,
-    2.5
-  );
+  // Đồ vật nằm sau bàn tay (tay nắm lấy), dựng thẳng theo khung hình
+  if (holding && holding !== 'rope') {
+    ctx.save();
+    ctx.translate(hx, armLen);
+    ctx.rotate(-(angle + bodyLean) + 0.08);
+    drawHeldItem(ctx, holding, u, t, artStyle, char.outfitAccentColor);
+    ctx.restore();
+  }
+  drawStyledCircle(ctx, hx, armLen, u * 0.043, char.skinColor, artStyle, 2.5);
+  ctx.restore();
+}
+
+/** Bóng trên thân: dưới cằm và nửa phải */
+function shadeTorso(ctx: CanvasCtx2D, char: CharacterDef, torsoW: number, torsoH: number, shoulderY: number, hipY: number, u: number) {
+  if (char.outfit === 'robot_body') return;
+  const x = -torsoW / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + torsoW * 0.12, shoulderY);
+  ctx.lineTo(-x - torsoW * 0.12, shoulderY);
+  ctx.lineTo(-x + torsoW * 0.08, hipY);
+  ctx.lineTo(x - torsoW * 0.08, hipY);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(20, 10, 30, 0.13)';
+  ctx.beginPath();
+  ctx.moveTo(torsoW * 0.16, shoulderY - 2);
+  ctx.quadraticCurveTo(torsoW * 0.08, (shoulderY + hipY) / 2, torsoW * 0.22, hipY + 2);
+  ctx.lineTo(torsoW, hipY + 2);
+  ctx.lineTo(torsoW, shoulderY - 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(20, 10, 30, 0.18)';
+  ctx.beginPath();
+  ctx.ellipse(0, shoulderY, torsoW * 0.32, u * 0.035, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -1150,6 +1260,20 @@ function drawHeadAndFace(
     );
   } else {
     drawStyledCircle(ctx, 0, headCY, headR, char.skinColor, artStyle, 3);
+    shadeCircle(ctx, 0, headCY, headR, 0.12);
+    // Bóng dưới vành mũ / nón đổ xuống trán
+    if (char.headwear !== 'none' && char.headwear !== 'tai_nghe' && char.headwear !== 'vong_nguyet_que') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, headCY, headR * 0.97, 0, Math.PI * 2);
+      ctx.clip();
+      const bg = ctx.createLinearGradient(0, headCY - headR, 0, headCY - headR * 0.25);
+      bg.addColorStop(0, 'rgba(40, 20, 30, 0.3)');
+      bg.addColorStop(1, 'rgba(40, 20, 30, 0)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(-headR, headCY - headR, headR * 2, headR * 0.8);
+      ctx.restore();
+    }
   }
 
   // Cheek blush
@@ -1209,6 +1333,25 @@ function drawHeadAndFace(
       ctx.beginPath();
       ctx.arc(ex - eyeR * 0.15, eyeY - eyeR * 0.2, eyeR * 0.22, 0, Math.PI * 2);
       ctx.fill();
+      if (emotion === 'determined' || emotion === 'angry') {
+        // Mí trên hạ xuống: ánh mắt gồng / gắt
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(ex - eyeR * 1.35, eyeY - eyeR * 1.4);
+        ctx.lineTo(ex + eyeR * 1.35, eyeY - eyeR * 1.4);
+        ctx.lineTo(ex + eyeR * 1.35, eyeY - eyeR * (dir > 0 ? 0.75 : 0.05));
+        ctx.lineTo(ex - eyeR * 1.35, eyeY - eyeR * (dir > 0 ? 0.05 : 0.75));
+        ctx.closePath();
+        ctx.fillStyle = char.skinColor;
+        ctx.fill();
+        ctx.strokeStyle = cfg.strokeColor;
+        ctx.lineWidth = lw * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(ex - eyeR * 1.2, eyeY - eyeR * (dir > 0 ? 0.05 : 0.75));
+        ctx.lineTo(ex + eyeR * 1.2, eyeY - eyeR * (dir > 0 ? 0.75 : 0.05));
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Eyebrows based on emotion
@@ -1218,7 +1361,7 @@ function drawHeadAndFace(
     ctx.lineCap = 'round';
     ctx.beginPath();
     const browY = eyeY - headR * 0.22;
-    if (emotion === 'angry') {
+    if (emotion === 'angry' || emotion === 'determined') {
       ctx.moveTo(ex - eyeR, browY - dir * headR * 0.06);
       ctx.lineTo(ex + eyeR, browY + dir * headR * 0.09);
     } else if (emotion === 'sad' || emotion === 'worried') {
@@ -1297,6 +1440,9 @@ function drawHeadAndFace(
 
   // Mouth (6-viseme lip-sync + emotion fallback)
   const mouthY = headCY + headR * 0.45;
+  let seed = 0;
+  for (let i = 0; i < char.id.length; i++) seed = (seed * 31 + char.id.charCodeAt(i)) | 0;
+  drawFaceDetails(ctx, char, { headCY, headR, eyeX, eyeY, eyeR, mouthY }, lw, artStyle, seed);
   ctx.save();
   ctx.strokeStyle = cfg.strokeColor;
   ctx.lineWidth = lw * 0.85;
@@ -1349,6 +1495,15 @@ function drawHeadAndFace(
     ctx.beginPath();
     if (emotion === 'happy' || emotion === 'smug') {
       ctx.arc(0, mouthY - headR * 0.06, headR * 0.22, 0.15 * Math.PI, 0.85 * Math.PI);
+    } else if (emotion === 'determined') {
+      // Nghiến răng
+      drawStyledRect(ctx, -headR * 0.2, mouthY - headR * 0.07, headR * 0.4, headR * 0.15, '#ffffff', artStyle, 2, headR * 0.05);
+      ctx.moveTo(-headR * 0.18, mouthY + headR * 0.005);
+      ctx.lineTo(headR * 0.18, mouthY + headR * 0.005);
+      for (const k of [-0.09, 0, 0.09]) {
+        ctx.moveTo(headR * k, mouthY - headR * 0.06);
+        ctx.lineTo(headR * k, mouthY + headR * 0.07);
+      }
     } else if (emotion === 'surprised') {
       ctx.ellipse(0, mouthY, headR * 0.11, headR * 0.15, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#7f1d1d';

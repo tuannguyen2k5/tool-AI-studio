@@ -28,6 +28,8 @@ import {
   parseCharacterFromPrompt,
 } from '@shared/utils/characterPrompt';
 import { useStudioStore } from '../../store/useStudioStore';
+import type { CharacterAge } from '@shared/types';
+import { AGES, AGE_LABELS, FACE_DETAILS, FACE_DETAIL_LABELS } from '@shared/utils/stagingSchema';
 import { VoiceOptions } from '../common/VoiceOptions';
 import { api } from '../../api/client';
 import { studioAudio } from '../../utils/audioPlayer';
@@ -516,6 +518,56 @@ export const CharacterStudioView: React.FC = () => {
               />
               <span>Má hồng</span>
             </label>
+          </div>
+
+          {/* Tuổi & nét riêng trên mặt */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] text-slate-400">Độ tuổi</label>
+              <select
+                value={editing.age ?? 'adult'}
+                onChange={(e) => setEditing({ ...editing, age: e.target.value as CharacterAge })}
+                className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded px-2 py-1.5"
+              >
+                {AGES.map((a) => (
+                  <option key={a} value={a}>
+                    {AGE_LABELS[a]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400">Màu quần</label>
+              <input
+                type="color"
+                value={editing.pantsColor ?? '#1f2937'}
+                onChange={(e) => setEditing({ ...editing, pantsColor: e.target.value })}
+                className="mt-1 w-full h-8 rounded bg-[#0b0e14] border border-slate-700 cursor-pointer"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-[10px] text-slate-400">Nét riêng trên mặt (người già tự có nếp nhăn & quầng mắt)</label>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {FACE_DETAILS.map((d) => {
+                const on = editing.faceDetails?.includes(d) ?? false;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() =>
+                      setEditing({
+                        ...editing,
+                        faceDetails: on ? (editing.faceDetails ?? []).filter((x) => x !== d) : [...(editing.faceDetails ?? []), d],
+                      })
+                    }
+                    className={`px-2 py-1 rounded text-[11px] border cursor-pointer ${on ? 'border-amber-400 text-amber-300 bg-amber-400/10' : 'border-slate-700 text-slate-400'}`}
+                  >
+                    {FACE_DETAIL_LABELS[d]}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Voice config */}

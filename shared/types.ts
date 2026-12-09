@@ -65,7 +65,9 @@ export type EmotionId =
   | 'sad'
   | 'thinking'
   | 'worried'
-  | 'smug';
+  | 'smug'
+  /** Gồng sức, nghiến răng (kéo, đẩy, xung trận) */
+  | 'determined';
 
 export type AnimationId =
   | 'idle'
@@ -83,7 +85,32 @@ export type AnimationId =
   | 'shrug'
   | 'dance'
   | 'nod'
-  | 'facepalm';
+  | 'facepalm'
+  /** Cầm đồ vật trước người */
+  | 'hold'
+  /** Giơ cao đồ vật (đuốc, cờ, kiếm) */
+  | 'raise'
+  /** Ngả người kéo (dây, thuyền, pháo) */
+  | 'pull'
+  /** Chồm người đẩy */
+  | 'push';
+
+/** Đồ vật nhân vật cầm trên tay (vẽ theo tay, cử động theo tay) */
+export type HeldItemId =
+  | 'spear'
+  | 'sword'
+  | 'flag'
+  | 'torch'
+  | 'lantern'
+  | 'scroll'
+  | 'book'
+  | 'hoe'
+  | 'brush'
+  | 'rope';
+
+/** Chi tiết khuôn mặt giúp nhân vật khác nhau rõ hơn */
+export type FaceDetailId = 'wrinkles' | 'eye_bags' | 'stubble' | 'scar' | 'freckles' | 'mole';
+export type CharacterAge = 'child' | 'young' | 'adult' | 'elder';
 
 export type OutfitId =
   | 'ao_ba_ba'
@@ -140,6 +167,11 @@ export interface CharacterDef {
   glasses: boolean;
   beard: 'none' | 'goatee' | 'full' | 'mustache';
   cheekBlush: boolean;
+  /** Tuổi: elder tự thêm nếp nhăn, quầng mắt; child đầu to, người thấp */
+  age?: CharacterAge;
+  faceDetails?: FaceDetailId[];
+  /** Màu quần (mặc định: tối hơn màu áo) */
+  pantsColor?: string;
   voiceId: string;
   voiceRate: number;   // 0.75..1.4
   voicePitch: number;  // -20..20 (Hz/percent offset)
@@ -282,6 +314,8 @@ export interface SceneActor {
   flipX: boolean;
   emotion: EmotionId;
   animation: AnimationId;
+  /** Đồ vật cầm trên tay */
+  holding?: HeldItemId;
 }
 
 export interface TextClip {
@@ -334,6 +368,8 @@ export interface ActionClip {
   /** Vị trí bắt đầu (đi vào khung hình): di chuyển từ fromX/fromY về vị trí gốc của diễn viên */
   fromX?: number;
   fromY?: number;
+  /** Cầm đồ vật trong lúc diễn (ghi đè holding của diễn viên) */
+  holding?: HeldItemId;
 }
 
 export interface PropClip {
@@ -347,6 +383,10 @@ export interface PropClip {
   rotation?: number;
   /** Ảnh tư liệu tải lên (PNG/JPG dạng data URL) */
   imageDataUrl?: string;
+  /** photo: lồng vào khung ảnh tư liệu (viền trắng, băng dính, chú thích & nguồn) */
+  frame?: 'photo';
+  caption?: string;
+  source?: string;
   startTime: number;
   duration: number;
   sfx: SfxId;
@@ -380,6 +420,50 @@ export interface CameraShot {
   label?: string;
 }
 
+/** Nhóm quần chúng: nhiều người cùng làm một việc, mỗi người một nét (sinh từ 1 nhân vật gốc) */
+export interface CrowdGroup {
+  id: string;
+  /** Nhân vật gốc (trang phục chung), vd lính, dân làng */
+  characterId: string;
+  /** 2..14 người */
+  count: number;
+  /** Dải đứng theo chiều ngang (0..1) */
+  x0: number;
+  x1: number;
+  /** Chân hàng đầu (0..1) */
+  y: number;
+  /** 1..3 hàng (hàng sau nhỏ & cao hơn) */
+  rows?: number;
+  scale?: number;
+  animation?: AnimationId;
+  /** Nét mặt trộn ngẫu nhiên trong nhóm */
+  emotions?: EmotionId[];
+  holding?: HeldItemId;
+  /** Hướng nhìn: right = quay sang phải */
+  facing?: 'left' | 'right' | 'mixed';
+  /** Kéo dây: dây nối tay cả nhóm tới điểm x này (vd khẩu pháo, con thuyền) */
+  ropeToX?: number;
+  startTime?: number;
+  duration?: number;
+}
+
+export type SceneLightKind = 'lamp' | 'candle' | 'fire' | 'torch' | 'window' | 'moon';
+
+/** Nguồn sáng trong cảnh: quầng sáng ấm + phần còn lại tối dần */
+export interface SceneLight {
+  id: string;
+  kind: SceneLightKind;
+  x: number;
+  y: number;
+  /** Bán kính quầng sáng theo chiều rộng khung (mặc định theo loại) */
+  radius?: number;
+  color?: string;
+  /** 0..1 */
+  intensity?: number;
+  /** Vẽ cả vật phát sáng (đèn dầu, nến, đống lửa…). Mặc định có, trừ window/moon */
+  showSource?: boolean;
+}
+
 export interface Scene {
   id: string;
   chapterId?: string;
@@ -403,6 +487,12 @@ export interface Scene {
   dialogues: DialogueClip[];
   actions: ActionClip[];
   props: PropClip[];
+  /** Quần chúng theo nhóm */
+  crowd?: CrowdGroup[];
+  /** Nguồn sáng (đèn, nến, lửa, cửa sổ) */
+  lights?: SceneLight[];
+  /** Độ tối phần ngoài quầng sáng 0..1 (mặc định theo giờ trong ngày) */
+  darkness?: number;
 }
 
 export type LocationMatchConfidence = 'high' | 'medium' | 'low';
