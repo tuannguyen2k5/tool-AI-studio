@@ -42,11 +42,27 @@ Vào **Tạo video mới**.
    - **Dồn dập:** khoảng 15 giây mỗi đoạn, hợp video ngắn.
    - **Kể chuyện liền mạch:** khoảng 30 giây mỗi đoạn, dùng mặc định.
    - **Kể sâu chi tiết:** khoảng 50 giây mỗi đoạn.
-5. Ba ô nên để bật:
-   - **Biên tập viên AI**: đọc lại cả kịch bản và chuốt lời kể.
-   - **Kịch hóa**: AI chèn vài đoạn nhân vật đối đáp với nhau để phim không chỉ có một người kể (chỉ chạy khi phim dùng nhân vật tự diễn).
-   - **AI vẽ bối cảnh**: thiết kế nhân vật và vẽ bối cảnh riêng cho đẹp hơn.
+5. Chọn các ô tùy chọn bên dưới ô *Yêu cầu thêm cho AI* (xem **Chọn 4 ô tùy chọn** ngay dưới đây).
 6. Bấm **Bắt đầu tạo kịch bản & tra nguồn**. Video dài 25 phút trở lên sẽ được chia chương và viết lần lượt.
+
+**Chọn 4 ô tùy chọn:**
+
+- **🎮 POV nhập vai** (mặc định tắt): bật khi muốn người xem *đóng vai* một nhân vật. Lời kể thành "Bạn là Thoát Hoan… Bạn nhìn ra bờ sông…", nhân vật đó luôn có mặt, máy quay có góc tay cầm đồ vật, góc sau lưng, cận cực mặt, bảng thông số kiểu game. Khi bật:
+  - gõ **một** tên nhân vật vào ô *Bạn nhập vai ai?* — tên thật, đúng chính tả (Thoát Hoan, Trần Hưng Đạo, cô bé bán diêm…). Để trống thì POV không chạy;
+  - để tích **Mở bằng khoảnh khắc cao trào rồi tua lại** nếu muốn đoạn mở gây sốc rồi *tua lại* "3 năm trước"; bỏ tích nếu muốn kể thẳng từ đầu;
+  - hợp nhất với Lịch sử và Kể chuyện; chủ đề nên xoay quanh **một người** trải qua nhiều biến cố (một chiến dịch, một cuộc đời, một ngày định mệnh).
+- **✍️ Biên tập viên AI** (nên bật): đọc lại cả kịch bản, nối các đoạn cho liền, xen câu dài/ngắn, giữ nguyên năm, tên, con số.
+- **🎭 Kịch hóa** (nên bật với Lịch sử, Tâm lý, Kể chuyện và POV): AI chèn vài lượt đối đáp giữa nhân vật. Với Khoa học, Tài chính, Công nghệ (người dẫn đứng kể) ô này không có tác dụng.
+- **✨ AI vẽ nhân vật & bối cảnh** (nên bật): vẽ bối cảnh và trang phục riêng cho phim, đẹp hơn bộ có sẵn.
+
+Mỗi ô bật thêm *1 lượt gọi AI*. Nếu đang dùng gói AI miễn phí hay bị báo *quá tải*, tắt bớt **AI vẽ** trước, rồi tới **Kịch hóa**; sau này vẫn chạy lại được từ menu **Công cụ**.
+
+**Công thức gợi ý:**
+
+- *Phim lịch sử / kể chuyện thường:* tắt POV, bật 3 ô còn lại.
+- *Phim POV nhập vai:* bật cả 4 ô, gõ tên nhân vật, để tích *Mở bằng cao trào*. Nhịp kể **Kể chuyện liền mạch**, 8–15 phút cho YouTube; 1–3 phút cho Shorts/TikTok.
+- *Khoa học, Tài chính, Công nghệ:* tắt POV và Kịch hóa, bật Biên tập viên và AI vẽ.
+- *Muốn nhanh, tiết kiệm lượt AI:* chỉ bật Biên tập viên.
 
 Ở chế độ 0đ: bấm **Copy Prompt**, dán vào AI bản web, chép toàn bộ đoạn JSON nó trả lời rồi dán vào ô bên dưới và bấm **Nhập JSON & Mở Studio**. App tự sửa các lỗi JSON nhỏ.
 
@@ -138,6 +154,16 @@ App tự loại câu có năm/con số không có trong lời kể, câu của n
    - cảnh có nhãn tua lại chuyển bằng hiệu ứng *TUA LẠI* (băng hình chạy ngược) rồi in nhãn "3 NĂM TRƯỚC".
 4. Phim đã có sẵn: mở **Đạo diễn AI**, chọn nhân vật ở mục **POV nhập vai**, rồi bấm dựng lại. Nhãn tua lại của từng cảnh sửa ở ô **Nhãn tua lại** trong bảng thuộc tính cảnh (Studio), sửa xong bấm dựng lại.
 5. Muốn thêm góc tay cầm, viết rõ đồ vật trong câu ("Bạn siết chặt bức thư…"). Muốn có bảng thông số, viết câu ngắn "Quân số: tám vạn."
+
+**Kiểm tra phim POV sau khi AI viết xong** (trang **Kịch bản & Chấm điểm**):
+
+- [ ] Lời kể dùng "bạn" xuyên suốt; câu nào AI lỡ viết "ông ấy"/"hắn" cho nhân vật nhập vai thì sửa thành "bạn".
+- [ ] Cảnh 1 là đoạn cao trào, kết bằng một câu treo lơ lửng.
+- [ ] Cảnh 2 có ô **Nhãn tua lại** (Studio → chọn cảnh 2 → bảng bên phải). Nếu AI quên, gõ "3 năm trước" (hoặc mốc đúng của truyện) rồi bấm Đạo diễn dựng lại.
+- [ ] Các cảnh sau không bị gắn nhãn tua lại nhầm (chỉ cảnh quay về quá khứ mới cần).
+- [ ] Nhập vai phe địch thì kể khách quan, đúng sử; chạy **Kiểm chứng sự kiện** như phim thường.
+
+Dùng chế độ 0đ (copy prompt) cũng được: tích POV và gõ tên *trước* khi bấm **Copy Prompt**, và giữ nguyên tên đó khi bấm **Nhập JSON**.
 
 ### Bước 5: Chỉnh trong Studio
 
