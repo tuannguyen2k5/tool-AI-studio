@@ -22,7 +22,9 @@ export type TransitionType =
   | 'zoom-out'
   | 'curtain'
   | 'spin-zoom'
-  | 'glitch';
+  | 'glitch'
+  /** Tua lại (băng hình chạy ngược, sọc nhiễu) — mở đầu POV: cao trào rồi quay về quá khứ */
+  | 'rewind';
 export type AtmosphereEffect =
   | 'none'
   | 'sunbeams'
@@ -142,7 +144,11 @@ export type HeldItemId =
   | 'book'
   | 'hoe'
   | 'brush'
-  | 'rope';
+  | 'rope'
+  /** Ấn vàng / ngọc tỷ */
+  | 'seal'
+  /** Tấm bản đồ */
+  | 'map';
 
 /** Chi tiết khuôn mặt giúp nhân vật khác nhau rõ hơn */
 export type FaceDetailId = 'wrinkles' | 'eye_bags' | 'stubble' | 'scar' | 'freckles' | 'mole';
@@ -370,7 +376,8 @@ export interface TextClip {
   fontSize: number;  // base px at 1080p height
   color: string;
   bgColor: string;   // 'transparent' or hex
-  style: 'banner' | 'callout' | 'stamp' | 'title';
+  /** hud: bảng thông số kiểu game, chữ dạng "NHÃN|GIÁ TRỊ" */
+  style: 'banner' | 'callout' | 'stamp' | 'title' | 'hud';
   effect: 'pop' | 'fade' | 'slide-up' | 'typewriter';
   /** Tiếng động phát khi chữ xuất hiện */
   sfx?: SfxId;
@@ -468,6 +475,12 @@ export interface CameraShot {
   /** Rung máy 0..1 cho khoảnh khắc kịch tính */
   shake?: number;
   label?: string;
+  /** Góc máy nhập vai: 'hands' = thấy hai tay nhân vật chính cầm đồ (góc nhìn thứ nhất); 'behind' = từ sau lưng nhân vật chính */
+  pov?: 'hands' | 'behind';
+  /** Diễn viên nhân vật chính (bị thay bằng tay / lưng trong góc POV) */
+  heroActorId?: string;
+  /** Đồ trên tay trong góc 'hands' */
+  heroItem?: HeldItemId;
 }
 
 /** Nhóm quần chúng: nhiều người cùng làm một việc, mỗi người một nét (sinh từ 1 nhân vật gốc) */
@@ -532,6 +545,8 @@ export interface Scene {
   notes?: string;
   /** Địa điểm của trường đoạn (vd "Điện Thái Hòa, Phú Xuân") — cùng địa điểm thì giữ bối cảnh & cắt thẳng */
   location?: string;
+  /** Cảnh quay ngược về quá khứ sau đoạn mở đầu cao trào (vd "3 năm trước") → chuyển cảnh tua lại + nhãn */
+  rewindLabel?: string;
   actors: SceneActor[];
   texts: TextClip[];
   dialogues: DialogueClip[];
@@ -746,6 +761,16 @@ export interface AiShotPlan {
   scenes: Record<string, AiBeatHint[]>;
 }
 
+/** Kể kiểu POV nhập vai */
+export interface PovSettings {
+  /** Nhân vật người xem nhập vai (luôn có mặt, máy quay theo góc nhìn của họ) */
+  characterId: string;
+  /** Ngôi kể: 'second' = "Bạn là…", 'first' = "Ta là…" */
+  person: 'second' | 'first';
+  /** Mở bằng khoảnh khắc cao trào rồi tua lại */
+  coldOpen?: boolean;
+}
+
 export interface MovieProject {
   id: string;
   title: string;
@@ -763,6 +788,8 @@ export interface MovieProject {
   soundDesign?: SoundDesignSettings;
   /** Kiểu hình: '2.5d' (mặc định: nhân vật xoay 3/4, quay đầu nhìn nhau, nền trôi chậm hơn nhân vật) | 'flat' */
   depthMode?: '2.5d' | 'flat';
+  /** Kể kiểu POV nhập vai: người xem "là" một nhân vật */
+  pov?: PovSettings;
   defaultTransition: TransitionType;
   language: 'vi' | 'en';
   narratorVoice: string;

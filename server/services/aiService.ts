@@ -1,4 +1,4 @@
-import { resolveStagingMode } from '../../shared/director/storyCast.js';
+import { attachPov, resolveStagingMode } from '../../shared/director/storyCast.js';
 import { applyDramatize, buildDramatizePrompt, type DramatizeResult } from '../../shared/director/dramatize.js';
 import path from 'node:path';
 import type { AiSettings, AiShotPlan, CharacterDef, FactCheckReport, MovieProject, SourceCitation } from '../../shared/types.js';
@@ -397,7 +397,8 @@ export async function generateFullMovieWithAi(
     if (res.sources.length > 0) {
       parsed.project.sources = [...parsed.project.sources, ...res.sources];
     }
-    const polished = await maybePolish(parsed.project, opts, onProgress);
+    const base = opts.pov?.name ? attachPov(parsed.project, opts.pov) : parsed.project;
+    const polished = await maybePolish(base, opts, onProgress);
     onProgress?.('Đạo diễn tự động đang chia góc máy, dàn dựng diễn xuất & đạo cụ...', 90);
     let directed = await applyDirector(polished, opts, onProgress);
     directed = await designVisualsForGeneration(directed, opts, onProgress);
@@ -452,6 +453,8 @@ export async function generateFullMovieWithAi(
       characterIds: charIds,
       dialogueDensity: opts.dialogueDensity,
       previousSummary: prevSummary,
+      pov: opts.pov,
+      firstChapter: i === 0,
     });
 
     let chParsed: any = null;
@@ -507,7 +510,7 @@ export async function generateFullMovieWithAi(
   });
   if (!validated.ok) throw new Error(validated.error);
 
-  const polished = await maybePolish(validated.project, opts, onProgress);
+  const polished = await maybePolish(opts.pov?.name ? attachPov(validated.project, opts.pov) : validated.project, opts, onProgress);
   onProgress?.('Đạo diễn tự động đang dàn dựng toàn bộ các chương...', 97);
   let directed = await applyDirector(polished, opts, onProgress);
   directed = await designVisualsForGeneration(directed, opts, onProgress);

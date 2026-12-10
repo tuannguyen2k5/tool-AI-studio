@@ -125,6 +125,20 @@ App tự loại câu có năm/con số không có trong lời kể, câu của n
 - Mỗi trường đoạn nên xoay quanh 2–3 người; nhiều hơn sẽ chỉ có 3 người lên sân khấu.
 - Đặt phe (ta/địch) và tên gọi khác cho nhân vật trong **Xưởng nhân vật** nếu Đạo diễn xếp sai bên hoặc không nhận ra.
 
+**POV nhập vai (người xem "là" một nhân vật):**
+
+1. Ở **Tạo video mới**, tích **🎮 POV nhập vai**, gõ tên nhân vật vào ô *Bạn nhập vai ai?* (có thể là phe địch, vd Thoát Hoan). Nên để tích **Mở bằng khoảnh khắc cao trào rồi tua lại**.
+2. AI viết lời kể ngôi thứ hai ("Bạn là…"). Cảnh 1 là khoảnh khắc căng nhất, cảnh 2 quay về đầu câu chuyện với nhãn kiểu "3 năm trước".
+3. Đạo diễn tự dựng:
+   - nhân vật nhập vai luôn có mặt;
+   - câu nhắc đồ vật trên tay (ấn vàng, bức thư, bản đồ, thanh kiếm, cuốn sách) thành *góc nhìn thứ nhất*: hai tay cầm vật trước mặt;
+   - khi có người đứng đối diện thì máy đặt *sau lưng* nhân vật nhập vai;
+   - lúc căng thẳng thì cận cực mặt;
+   - con số ("tám vạn quân") hoặc câu "Nhãn: giá trị" hiện thành *bảng thông số* kiểu game;
+   - cảnh có nhãn tua lại chuyển bằng hiệu ứng *TUA LẠI* (băng hình chạy ngược) rồi in nhãn "3 NĂM TRƯỚC".
+4. Phim đã có sẵn: mở **Đạo diễn AI**, chọn nhân vật ở mục **POV nhập vai**, rồi bấm dựng lại. Nhãn tua lại của từng cảnh sửa ở ô **Nhãn tua lại** trong bảng thuộc tính cảnh (Studio), sửa xong bấm dựng lại.
+5. Muốn thêm góc tay cầm, viết rõ đồ vật trong câu ("Bạn siết chặt bức thư…"). Muốn có bảng thông số, viết câu ngắn "Quân số: tám vạn."
+
 ### Bước 5: Chỉnh trong Studio
 
 Vào **Studio dựng phim**.

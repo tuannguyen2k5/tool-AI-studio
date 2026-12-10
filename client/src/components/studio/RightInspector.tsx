@@ -1186,8 +1186,31 @@ export const RightInspector: React.FC = () => {
                         <option value={0.3}>0.3s</option>
                         <option value={0.55}>0.55s</option>
                         <option value={0.85}>0.85s</option>
+                        <option value={1.4}>1.4s</option>
                       </select>
                     </div>
+                    <label className="text-[10px] text-slate-400 block pt-1">
+                      Nhãn tua lại (POV: quay về quá khứ, vd "3 năm trước" — để trống nếu không)
+                    </label>
+                    <input
+                      value={scene.rewindLabel ?? ''}
+                      onChange={(e) =>
+                        mutateProject((d) => {
+                          const v = e.target.value.slice(0, 30);
+                          const sc = d.scenes[selectedSceneIndex];
+                          if (v.trim()) {
+                            sc.rewindLabel = v;
+                            sc.transition = 'rewind';
+                            sc.transitionDuration = 1.4;
+                          } else {
+                            delete sc.rewindLabel;
+                            if (sc.transition === 'rewind') sc.transition = undefined;
+                          }
+                        })
+                      }
+                      placeholder="VD: 3 năm trước"
+                      className="w-full bg-[#0b0e14] border border-slate-700 rounded px-1.5 py-1 text-[11px]"
+                    />
                   </div>
                 )}
               </div>

@@ -17,6 +17,7 @@ import {
   layoutCast,
   mentionHits,
   planSceneCast,
+  povHeroId,
   resolveStagingMode,
   storyPerformance,
   type SceneCastPlan,
@@ -30,6 +31,7 @@ import type {
   CameraShot,
   CaptionStyle,
   DirectorIntensity,
+  HeldItemId,
   DirectorSettings,
   MovieProject,
   PropClip,
@@ -305,6 +307,8 @@ function pickTransition(
   lastFancy: TransitionType | undefined
 ): TransitionType {
   if (!prev) return 'fade';
+  // POV: cảnh quay ngược về quá khứ sau đoạn mở đầu cao trào
+  if (scene.rewindLabel?.trim()) return 'rewind';
   if (scene.chapterId && prev.chapterId && scene.chapterId !== prev.chapterId) return 'fade-black';
   // Nhảy thời gian: năm khác cảnh trước, hoặc câu đầu mở bằng mốc thời gian ("Ba năm sau…", "Đêm ấy…")
   const prevYears = prevAnalysis?.years ?? [];
@@ -339,6 +343,8 @@ export function transitionDurationFor(t: TransitionType, vertical: boolean): num
       return vertical ? 0.6 : 1.0;
     case 'flash-white':
       return 0.4;
+    case 'rewind':
+      return vertical ? 1.1 : 1.4;
     case 'zoom':
       return vertical ? 0.4 : 0.55;
     default:
@@ -414,6 +420,8 @@ function directScene(
     presenter = ensurePresenter(project, scene, aspect);
   }
   const storyMode = castActors.size > 0;
+  const heroId = povHeroId(project);
+  const heroActor = heroId ? castActors.get(heroId) : undefined;
   // Dàn cảnh: quần chúng & nguồn sáng theo lời kể
   stageSceneExtras(project, scene, presenter, aspect);
   const others = scene.actors.filter((a) => a.id !== presenter.id);
@@ -719,7 +727,54 @@ function directScene(
     // Trường đoạn dài: thêm 1 chữ nhấn mỗi ~20 giây — đủ nhấn ý chính mà không chen ngang mạch kể
     .slice(0, profile.maxTextsPerScene + Math.floor(dur / 20) + (beats.some((b) => b.fromAi) && dur < 20 ? 1 : 0));
   let listCount = 0;
+  // POV tua lại: nhãn "3 NĂM TRƯỚC" ngay đầu cảnh
+  if (scene.rewindLabel?.trim()) {
+    texts.push({
+      id: `${DIRECTOR_PREFIX}text_${scene.id}_rewind`,
+      text: scene.rewindLabel.trim().toUpperCase(),
+      startTime: 0.15,
+      duration: 2.4,
+      x: 0.5,
+      y: vertical ? 0.2 : 0.22,
+      fontSize: vertical ? 60 : 96,
+      color: '#ffffff',
+      bgColor: '#b91c1c',
+      style: 'stamp',
+      effect: 'pop',
+      sfx: 'stamp',
+    });
+    placedTexts.push({ start: 0.15, end: 2.55 });
+  }
+  // POV: con số / dòng trạng thái thành bảng thông số kiểu game
+  const hudBeats = new Set<Beat>();
+  if (heroActor) {
+    for (const b of beats) {
+      if (isDrama(b)) continue;
+      const hud = povHud(b.text, b.type === 'number' ? b.keyPhrase : undefined);
+      if (!hud) continue;
+      const start = Math.max(0.1, b.start);
+      const slot = { start, end: start + Math.min(2.8, Math.max(1.4, b.end - b.start)) };
+      if (overlaps(slot, placedTexts)) continue;
+      hudBeats.add(b);
+      texts.push({
+        id: `${DIRECTOR_PREFIX}text_${scene.id}_${b.index}`,
+        text: `${hud.label}|${hud.value}`,
+        startTime: round(start),
+        duration: round(slot.end - start),
+        x: vertical ? 0.5 : presenter.x < 0.5 ? 0.78 : 0.22,
+        y: vertical ? 0.16 : 0.16,
+        fontSize: vertical ? 64 : 60,
+        color: '#fde047',
+        bgColor: '#fbbf24',
+        style: 'hud',
+        effect: 'pop',
+        sfx: 'coin',
+      });
+      placedTexts.push(slot);
+    }
+  }
   for (const b of candidates.sort((a, c) => a.start - c.start)) {
+    if (hudBeats.has(b)) continue;
     const st = TEXT_STYLE_BY_TYPE[b.type] ?? AI_TEXT_STYLE;
     const start = Math.max(0.1, b.start);
     const length = Math.min(b.type === 'hook' ? 3.2 : 2.6, Math.max(1.2, b.end - b.start));
@@ -768,9 +823,124 @@ function directScene(
     return { main: placed(main, mid)!, partner: placed(partner && partner.id !== main.id ? partner : undefined, mid), speaking: !!bc?.speaker };
   };
   const shots = buildShots(scene, beats, focusAt, scene.props, profile, aspect, newLocation);
+  if (heroActor) applyPovShots(shots, beats, heroActor, focusAt, (a, t) => visibleAt(a, t), scene.actions, profile, aspect);
   scene.shots = shots;
 
   return { shots: shots.length, texts: texts.length, props: props.length, actions: actions.length };
+}
+
+/** Nhãn bảng thông số theo loại con số */
+function hudLabel(text: string): string {
+  const t = text.toLowerCase();
+  if (/(quân|binh|lính|chiến thuyền|thuyền|kỵ|giáp sĩ)/u.test(t)) return 'QUÂN SỐ';
+  if (/(tiền|vàng|bạc|lượng|đồng|thuế|ngân)/u.test(t)) return 'NGÂN KHỐ';
+  if (/(ngày|tháng|năm|giờ|đêm)\s*$/u.test(text.trim().toLowerCase()) || /(ngày|tháng)/u.test(t)) return 'THỜI GIAN';
+  if (/(người|dân|mạng)/u.test(t)) return 'SỐ NGƯỜI';
+  return 'CHỈ SỐ';
+}
+
+/** Dòng trạng thái "Nhãn: giá trị" hoặc con số (kể cả viết bằng chữ: "tám vạn quân") → bảng thông số */
+export function povHud(text: string, numberToken?: string): { label: string; value: string } | undefined {
+  const s = text.trim();
+  const st = /^([\p{L}\s]{2,22}):\s*([^.!?…]{1,28})[.!?…]*$/u.exec(s);
+  if (st) return { label: st[1].trim().toUpperCase(), value: st[2].trim().toUpperCase() };
+  const w = /((?:\d+(?:[.,]\d+)?|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mấy|hàng)\s+(?:vạn|nghìn|ngàn|triệu|trăm|chục)(?:\s+(?:chiến thuyền|kỵ binh|quân|binh|lính|thuyền|người|dân))?)/iu.exec(s);
+  if (w) return { label: hudLabel(s), value: w[1].toUpperCase() };
+  if (numberToken) return { label: hudLabel(s), value: numberToken.toUpperCase() };
+  return undefined;
+}
+
+/** Đồ vật nhắc trong câu → đồ trên tay ở góc nhìn thứ nhất */
+const POV_ITEM_RULES: [RegExp, HeldItemId][] = [
+  [/(ấn vàng|ngọc tỷ|ấn tín|quốc ấn|ấn soái|ấn kiếm|chiếc ấn|con ấn)/u, 'seal'],
+  [/(bản đồ|sa bàn)/u, 'map'],
+  [/(bức thư|lá thư|thư tay|mật thư|chiếu chỉ|chiếu thư|tờ chiếu|sắc phong|mật lệnh|tờ hịch|bài hịch|tờ giấy|tấm thiệp|cuộn thư)/u, 'scroll'],
+  [/(thanh kiếm|thanh gươm|rút kiếm|rút gươm|tuốt gươm|lưỡi kiếm|cây kiếm)/u, 'sword'],
+  [/(cuốn sách|quyển sách|cuốn sổ|nhật ký)/u, 'book'],
+];
+export function povItemFor(text: string): HeldItemId | undefined {
+  const t = text.toLowerCase();
+  return POV_ITEM_RULES.find(([re]) => re.test(t))?.[1];
+}
+
+/**
+ * Góc máy nhập vai: đổi một số góc đã dựng thành
+ *  - 'hands' khi câu nhắc đồ vật nhân vật chính cầm / nhận,
+ *  - 'behind' khi máy đang nhìn người đối diện nhân vật chính (đối đáp, hai người),
+ *  - cận cực mặt khi nhân vật chính ở khoảnh khắc căng thẳng.
+ */
+function applyPovShots(
+  shots: CameraShot[],
+  beats: Beat[],
+  hero: SceneActor,
+  focusAt: (b?: Beat) => ShotFocus,
+  visibleAt: (a: SceneActor, t: number) => boolean,
+  actions: ActionClip[],
+  profile: IntensityProfile,
+  aspect: AspectRatio
+): void {
+  let lastHandsBeat = -9;
+  shots.forEach((shot, i) => {
+    if (shot.duration < 0.9 || (i === 0 && shot.label === 'Toàn cảnh')) return;
+    const probe = shot.startTime + Math.min(0.5, shot.duration / 2);
+    const b = beats.find((x) => probe >= x.start - 0.05 && probe < x.end);
+    if (!b) return;
+    const bi = beats.indexOf(b);
+    const { main, partner } = focusAt(b);
+    const heroHere = visibleAt(hero, shot.startTime);
+    if (!heroHere) return;
+    // Đồ trên tay: hành động cầm đồ của nhân vật chính, hoặc đồ vật nhắc trong câu
+    const held = actions.find(
+      (a) => a.actorId === hero.id && a.holding && a.holding !== 'rope' && a.startTime <= shot.startTime + 0.3 && a.startTime + a.duration > shot.startTime
+    )?.holding;
+    const item = povItemFor(b.text) ?? held;
+    const firstOfBeat = !shots[i - 1] || shots[i - 1].startTime + shots[i - 1].duration <= b.start + 0.3;
+    if (item && firstOfBeat && bi - lastHandsBeat >= 2 && (main.id === hero.id || !!povItemFor(b.text))) {
+      lastHandsBeat = bi;
+      Object.assign(shot, {
+        zoomFrom: 1.04,
+        zoomTo: 1.1,
+        focusX: 0.5,
+        focusY: 0.42,
+        ease: 'smooth' as const,
+        shake: 0,
+        pov: 'hands' as const,
+        heroActorId: hero.id,
+        heroItem: item,
+        label: 'Góc nhìn nhập vai (tay cầm)',
+      });
+      delete shot.focusFromX;
+      delete shot.focusFromY;
+      return;
+    }
+    if (main.id !== hero.id && (partner?.id === hero.id || /Qua vai|Hai nhân vật/.test(shot.label ?? ''))) {
+      const c = actorFocus(main, aspect, 'chest');
+      Object.assign(shot, {
+        zoomFrom: profile.mediumZoom + 0.04,
+        zoomTo: profile.mediumZoom + 0.1,
+        focusX: c.x,
+        focusY: c.y - 0.03,
+        ease: 'smooth' as const,
+        pov: 'behind' as const,
+        heroActorId: hero.id,
+        label: 'Sau lưng nhân vật chính',
+      });
+      delete shot.focusFromX;
+      delete shot.focusFromY;
+      return;
+    }
+    if (main.id === hero.id && /^(Cận cảnh|Đẩy máy cận mặt)$/.test(shot.label ?? '') && ['reveal', 'warning', 'hook', 'question'].includes(b.type)) {
+      const h = actorFocus(main, aspect, 'head');
+      Object.assign(shot, {
+        zoomFrom: profile.closeZoom + 0.3,
+        zoomTo: profile.closeZoom + 0.55,
+        focusX: h.x,
+        focusY: h.y + 0.02,
+        ease: 'smooth' as const,
+        label: 'Cận cực mặt',
+      });
+    }
+  });
 }
 
 type Framing = 'wide' | 'medium' | 'close' | 'two' | 'prop' | 'ots';

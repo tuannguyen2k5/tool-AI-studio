@@ -44,6 +44,35 @@ export interface ScriptPromptOptions {
   dramatize?: boolean;
   /** Sau khi viết kịch bản xong, để AI tự thiết kế nhân vật & vẽ bối cảnh vector riêng cho phim */
   autoDesignVisuals?: boolean;
+  /** Kể kiểu POV nhập vai: người xem "là" một nhân vật */
+  pov?: PovPromptOptions;
+}
+
+export interface PovPromptOptions {
+  /** Tên nhân vật người xem nhập vai (vd "Thoát Hoan") */
+  name: string;
+  person?: 'second' | 'first';
+  /** Mở bằng khoảnh khắc cao trào rồi tua lại về đầu câu chuyện */
+  coldOpen?: boolean;
+}
+
+/** Quy tắc viết kịch bản POV nhập vai */
+export function povRules(pov: PovPromptOptions | undefined): string {
+  if (!pov?.name?.trim()) return '';
+  const name = pov.name.trim();
+  const first = pov.person === 'first';
+  return `
+CHẾ ĐỘ POV NHẬP VAI (BẮT BUỘC):
+- Người xem NHẬP VAI "${name}". Lời kể ở ${first ? `ngôi thứ nhất: "Ta là ${name}. Ta…"` : `ngôi thứ hai: "Bạn là ${name}. Bạn…"`} — mọi câu xoay quanh những gì nhân vật này thấy, nghe, nghĩ và quyết định. Nếu đây là phe địch/phản diện vẫn kể khách quan, đúng sử, không tô vẽ.
+- Gọi nhân vật bằng "${first ? 'ta' : 'bạn'}" xuyên suốt; chỉ câu kêu gọi cuối phim mới nói với khán giả ("các bạn").
+- "${name}" phải có trong "characters" (id riêng, "presetId", "side", "aliases" gồm tên gọi khác) và có trong "actors" của MỌI trường đoạn.
+- Không khí như trò chơi nhập vai: thỉnh thoảng nêu con số trạng thái bằng câu ngắn ("Quân số: tám vạn.", "Nhiệm vụ: chiếm Thăng Long.").
+- Ở khoảnh khắc quan trọng hãy nhắc đồ vật trên tay nhân vật (ấn vàng, bức thư, bản đồ, thanh kiếm, cuốn sách) — máy quay sẽ chuyển sang góc nhìn thứ nhất.${
+    pov.coldOpen !== false
+      ? `
+- MỞ BẰNG CAO TRÀO: trường đoạn ĐẦU TIÊN là khoảnh khắc căng thẳng nhất (gần cuối câu chuyện), dừng ở một câu treo lơ lửng. Trường đoạn THỨ HAI quay về khởi đầu: thêm trường "rewindLabel" (vd "3 năm trước") và câu đầu mở bằng mốc đó ("Ba năm trước…"). Sau đó kể theo thời gian cho tới khi gặp lại khoảnh khắc mở đầu rồi kể tiếp kết cục.`
+      : ''
+  }`;
 }
 
 /**
@@ -132,6 +161,7 @@ THÔNG SỐ YÊU CẦU:
 - Số trường đoạn mục tiêu: khoảng ${sceneCount} (~${opts.targetMinutes} phút).
 
 ${storytellingRules(spec, opts.aspectRatio === '9:16')}
+${povRules(opts.pov)}
 
 - Tra cứu thông tin chính xác và ghi nguồn vào mảng "sources".
 - Mỗi trường đoạn thêm trường "notes": 1–2 câu mô tả HÌNH ẢNH chính muốn thấy (vật thể, con số, hành động nhân vật) để Đạo diễn tự động dàn dựng.
@@ -230,6 +260,9 @@ export function buildChapterScenesPrompt(params: {
   characterIds: string[];
   dialogueDensity?: DialogueDensity;
   previousSummary?: string;
+  pov?: PovPromptOptions;
+  /** Chương đầu tiên (mở bằng cao trào khi POV) */
+  firstChapter?: boolean;
 }): string {
   const nichePack = NICHE_PACKS[params.niche] ?? NICHE_PACKS.history;
   const density: DialogueDensity =
@@ -245,6 +278,7 @@ ${params.previousSummary ? `- Mạch trước đó: ${params.previousSummary}` :
 - CHỈ chọn backgroundId cùng thời đại/ngách và sát nghĩa nhất với địa điểm của trường đoạn.
 
 ${storytellingRules(spec, params.aspectRatio === '9:16')}
+${povRules(params.pov && { ...params.pov, coldOpen: params.firstChapter ? params.pov.coldOpen : false })}
 
 - backgroundId ưu tiên cho ngách: ${formatBgLabels(nichePack.recommendedBackgrounds)}
 - Toàn bộ backgroundId hợp lệ: ${VALID_BG_IDS.join(', ')}
@@ -527,6 +561,7 @@ export function repairAndValidateProjectJson(
         transition: sc.transition,
         ...(typeof sc.notes === 'string' && sc.notes.trim() ? { notes: sc.notes.trim() } : {}),
         ...(typeof sc.location === 'string' && sc.location.trim() ? { location: sc.location.trim().slice(0, 80) } : {}),
+        ...(typeof sc.rewindLabel === 'string' && sc.rewindLabel.trim() ? { rewindLabel: sc.rewindLabel.trim().slice(0, 30) } : {}),
         ...(Array.isArray(sc.shots) && sc.shots.length > 0 ? { shots: sc.shots } : {}),
         actors,
         texts,

@@ -33,6 +33,7 @@ export const STAGING_LABELS: Record<StagingMode, { title: string; text: string }
 };
 
 export function resolveStagingMode(project: MovieProject): StagingMode {
+  if (project.pov?.characterId) return 'story'; // POV nhập vai luôn để nhân vật tự diễn
   return project.director?.staging ?? (STORY_NICHES.includes(project.niche) ? 'story' : 'presenter');
 }
 
@@ -202,9 +203,19 @@ export interface SceneCastPlan {
 
 export const MAX_CAST = 3;
 
+/** Nhân vật nhập vai (POV) nếu dự án bật và nhân vật có thật trong dự án */
+export function povHeroId(project: MovieProject): string | undefined {
+  const id = project.pov?.characterId;
+  return id && project.characters.some((c) => c.id === id) ? id : undefined;
+}
+
 /** Từ chỉ lại người vừa nhắc */
 const REF_RE = /(^|[^\p{L}])(ông|ngài|chàng|nàng|ông ấy|bà ấy|vị (?:tướng|vua|danh tướng|anh hùng|chủ tướng|tướng trẻ)|người anh hùng|vị ấy|anh ấy|chị ấy|cô ấy|cậu ấy|em ấy|cô bé|cậu bé|hắn|thằng bé|con bé)([^\p{L}]|$)/u;
 /** Câu nói với người xem (kêu gọi, hỏi khán giả) → người dẫn ra mặt */
+/** POV: chỉ lời kêu gọi thật mới là nói với khán giả ("bạn" trong POV là nhân vật nhập vai) */
+const POV_AUDIENCE_RE = /(hãy để lại|bình luận|đăng ký|theo dõi kênh|nhấn like|bấm theo dõi|xem tiếp|tập sau)/u;
+/** Ngôi thứ hai / thứ nhất trong lời kể POV */
+const HERO_REF_RE = /(?<!các\s|chúng\s)(?<![\p{L}])(bạn|ngươi|ta|tôi)(?![\p{L}])/u;
 const AUDIENCE_RE = /(các bạn|bạn có|bạn nghĩ|bạn ấn tượng|theo bạn|hãy để lại|bình luận|đăng ký|theo dõi kênh|nhấn like|bấm theo dõi|xem tiếp|tập sau)/u;
 
 /**
@@ -229,13 +240,18 @@ export function planSceneCast(
   };
   const busy = new Set(scene.actors.filter((a) => !a.id.startsWith('dir_')).map((a) => a.characterId)); // người dùng đã tự đặt
   const pool = project.characters.filter((c) => c.id !== narratorId && !isHostCharacter(c.id, c));
+  const hero = povHeroId(project);
+  const heroOn = !!hero && known(hero);
+  const audienceRe = heroOn ? POV_AUDIENCE_RE : AUDIENCE_RE;
   const base = (scene.cast ?? []).filter(known);
+  // POV: nhân vật nhập vai luôn có mặt, đứng đầu danh sách
+  if (heroOn && !base.includes(hero!)) base.unshift(hero!);
   const members: string[] = [];
   const enterAt: Record<string, number> = {};
   const empty: SceneCastPlan = { members, enterAt, beats: beats.map(() => ({ cast: [] })), lastFocus: recent };
   // Cảnh chủ yếu nói với người xem (kêu gọi đăng ký, hỏi ý kiến) → người dẫn đứng kể
   const total = beats.reduce((a, b) => a + (b.end - b.start), 0);
-  const audience = beats.filter((b) => b.type === 'cta' || AUDIENCE_RE.test(fold(b.text))).reduce((a, b) => a + (b.end - b.start), 0);
+  const audience = beats.filter((b) => b.type === 'cta' || audienceRe.test(fold(b.text))).reduce((a, b) => a + (b.end - b.start), 0);
   if (base.length === 0 && total > 0 && audience / total > 0.5) return { ...empty, lastFocus: undefined };
 
   const add = (id: string, t: number) => {
@@ -267,7 +283,13 @@ export function planSceneCast(
       cast = speaker ? [speaker, ...ment.filter((x) => x !== speaker)] : ment;
       named = cast.length > 0;
     }
-    if (cast.length === 0 && !AUDIENCE_RE.test(t)) {
+    // POV: "bạn"/"ta" trong lời kể chính là nhân vật nhập vai
+    if (heroOn && !cast.includes(hero!) && HERO_REF_RE.test(t) && !b.aiCast?.length) {
+      // Có người khác được gọi tên: họ là người diễn chính, nhân vật nhập vai đứng đối diện
+      cast = cast.length === 0 ? [hero!] : [...cast, hero!];
+      named = true;
+    }
+    if (cast.length === 0 && !audienceRe.test(t)) {
       if (last.length) cast = last;
       else if (recent && known(recent) && REF_RE.test(t)) cast = [recent];
       // Câu không gọi tên ai: tin vui về phe ta, tin dữ về giặc → người hợp phe đứng ra diễn
@@ -645,4 +667,40 @@ export function distinctVoice(
     pitch: nPitch + (female ? 8 : elder ? -12 : -9),
     rate: Number(Math.max(0.75, Math.min(1.4, v.rate * (elder ? 0.9 : 0.94))).toFixed(2)),
   };
+}
+
+/**
+ * Gắn chế độ POV nhập vai vào dự án: tìm nhân vật theo tên (hoặc bí danh); chưa có thì tạo
+ * (nhân vật lịch sử quen thuộc lấy phe & dáng từ danh sách sẵn, còn lại dựa vào nhân vật mẫu).
+ * Trả về dự án mới; tên rỗng thì gỡ POV.
+ */
+export function attachPov(
+  input: MovieProject,
+  pov: { name: string; person?: 'second' | 'first'; coldOpen?: boolean } | undefined
+): MovieProject {
+  const project: MovieProject = { ...input, characters: [...input.characters] };
+  const name = pov?.name?.trim();
+  if (!name) {
+    delete project.pov;
+    return project;
+  }
+  const narratorId = findNarratorId(project);
+  const pool = project.characters.filter((c) => c.id !== narratorId && !isHostCharacter(c.id, c));
+  let id = pool.find((c) => fold(c.name) === fold(name))?.id ?? mentionsIn(name, pool)[0];
+  if (!id) {
+    const known = KNOWN_FIGURES.find((k) => [k.name, ...(k.aliases ?? [])].some((n) => fold(n) === fold(name)));
+    const base = getCharacterPreset(known?.baseId ?? (project.niche === 'history' ? 'tuong_quan' : 'nhan_vien_vp'));
+    id = `pov_${slug(name) || 'hero'}`;
+    project.characters.push({
+      ...base,
+      id,
+      name,
+      role: known?.role ?? 'Nhân vật nhập vai',
+      side: known?.side ?? 'ally',
+      aliases: known?.aliases ?? [],
+      outfitColor: known?.side === 'enemy' ? base.outfitColor : FIGURE_OUTFITS[1],
+    });
+  }
+  project.pov = { characterId: id, person: pov?.person ?? 'second', coldOpen: pov?.coldOpen !== false };
+  return project;
 }

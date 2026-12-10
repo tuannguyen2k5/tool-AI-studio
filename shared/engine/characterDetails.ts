@@ -259,6 +259,12 @@ export function drawHeldItem(ctx: CanvasCtx2D, item: HeldItemId, s: number, t: n
       drawStyledCircle(ctx, 0, -s * 0.17, s * 0.014, '#1f2937', artStyle, 1);
       break;
     }
+    case 'seal':
+      drawSealItem(ctx, s * 0.11, artStyle);
+      break;
+    case 'map':
+      drawMapItem(ctx, s * 0.2, s * 0.14, artStyle);
+      break;
     case 'rope':
       // Dây được vẽ ở lớp đám đông (nối tay nhiều người); cầm lẻ thì là cuộn dây
       drawStyledCircle(ctx, 0, s * 0.02, s * 0.04, '#c8a165', artStyle, lw);
@@ -294,4 +300,67 @@ export function drawFlame(ctx: CanvasCtx2D, x: number, y: number, r: number, t: 
     ctx.fill();
   }
   ctx.restore();
+}
+
+/** Ấn vàng (hộp vuông có núm hình thú). Gốc = giữa đáy ấn; `a` = cạnh ấn */
+export function drawSealItem(ctx: CanvasCtx2D, a: number, artStyle: ArtStyle): void {
+  const lw = 2.2;
+  // Thân ấn
+  drawStyledRect(ctx, -a / 2, -a * 0.62, a, a * 0.62, '#f5b70a', artStyle, lw, a * 0.08);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillRect(-a * 0.4, -a * 0.56, a * 0.12, a * 0.48);
+  ctx.fillStyle = 'rgba(120,60,0,0.25)';
+  ctx.fillRect(a * 0.22, -a * 0.56, a * 0.22, a * 0.5);
+  // Núm (đầu thú tròn)
+  drawStyledCircle(ctx, 0, -a * 0.8, a * 0.22, '#fbbf24', artStyle, lw);
+  drawStyledCircle(ctx, -a * 0.09, -a * 0.84, a * 0.035, '#1f2937', artStyle, 0);
+  drawStyledCircle(ctx, a * 0.09, -a * 0.84, a * 0.035, '#1f2937', artStyle, 0);
+  // Dải lụa đỏ
+  drawStyledRect(ctx, -a * 0.5, -a * 0.36, a, a * 0.1, '#dc2626', artStyle, 1.2, 2);
+}
+
+/** Tấm bản đồ mở: giấy cũ, sông, núi, mũi tên đỏ. Gốc = giữa tấm; w × h */
+export function drawMapItem(ctx: CanvasCtx2D, w: number, h: number, artStyle: ArtStyle): void {
+  const lw = 2.2;
+  drawStyledRect(ctx, -w / 2, -h / 2, w, h, '#f3e3b5', artStyle, lw, Math.min(w, h) * 0.06);
+  ctx.save();
+  // Đất liền xanh nhạt + biển
+  ctx.fillStyle = '#93c5a8';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.42, -h * 0.4);
+  ctx.quadraticCurveTo(-w * 0.05, -h * 0.3, -w * 0.1, h * 0.05);
+  ctx.quadraticCurveTo(-w * 0.2, h * 0.3, -w * 0.05, h * 0.42);
+  ctx.lineTo(-w * 0.42, h * 0.42);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#7dd3fc';
+  ctx.globalAlpha = 0.55;
+  ctx.fillRect(w * 0.05, -h * 0.4, w * 0.37, h * 0.82);
+  ctx.globalAlpha = 1;
+  // Sông
+  ctx.strokeStyle = '#2563eb';
+  ctx.lineWidth = Math.max(1, h * 0.02);
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.38, -h * 0.1);
+  ctx.quadraticCurveTo(-w * 0.2, h * 0.05, -w * 0.12, -h * 0.02);
+  ctx.stroke();
+  // Mũi tên hành quân
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = Math.max(1.5, h * 0.045);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.32, -h * 0.34);
+  ctx.quadraticCurveTo(-w * 0.12, -h * 0.25, -w * 0.18, h * 0.12);
+  ctx.stroke();
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.18, h * 0.2);
+  ctx.lineTo(-w * 0.24, h * 0.08);
+  ctx.lineTo(-w * 0.11, h * 0.09);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = ART_STYLE_CONFIGS[artStyle].strokeColor;
+  ctx.lineWidth = lw;
+  ctx.strokeRect(-w / 2, -h / 2, w, h);
 }

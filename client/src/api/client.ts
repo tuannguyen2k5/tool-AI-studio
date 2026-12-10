@@ -282,10 +282,10 @@ export const api = {
     return result;
   },
 
-  importJsonScript: (rawText: string, defaults: Record<string, unknown>, director?: string) =>
+  importJsonScript: (rawText: string, defaults: Record<string, unknown>, director?: string, pov?: { name: string; coldOpen?: boolean }) =>
     reqJson<{ project: MovieProject }>('/api/ai/import-json', {
       method: 'POST',
-      body: JSON.stringify({ rawText, defaults, save: true, director }),
+      body: JSON.stringify({ rawText, defaults, save: true, director, pov }),
     }),
   evaluateProjectAi: (project: MovieProject) =>
     reqJson<{ feedback: string }>('/api/ai/evaluate', {

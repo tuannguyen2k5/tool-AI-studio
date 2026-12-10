@@ -26,6 +26,7 @@ import { parsePlatformCaptions } from '../../shared/utils/platformCaptions.js';
 import { repairAndValidateProjectJson } from '../../shared/utils/promptBuilder.js';
 import { saveProject } from '../utils/storage.js';
 import { directProject } from '../../shared/director/autoDirector.js';
+import { attachPov } from '../../shared/director/storyCast.js';
 import { snapshotBeforeAi } from '../services/snapshotService.js';
 import { renderContactSheets, reviewProjectVisualsWithAi } from '../services/visualReviewService.js';
 import { buildVisualReviewPrompt, parseVisualReview, pickReviewFrames } from '../../shared/review/visualReview.js';
@@ -69,7 +70,7 @@ aiRouter.post('/generate-movie', async (req, res) => {
 });
 
 aiRouter.post('/import-json', async (req, res) => {
-  const { rawText, defaults, save = true, director } = req.body;
+  const { rawText, defaults, save = true, director, pov } = req.body;
   if (!rawText || typeof rawText !== 'string') {
     return res.status(400).json({ error: 'Chưa dán nội dung JSON.' });
   }
@@ -78,7 +79,8 @@ aiRouter.post('/import-json', async (req, res) => {
     return res.status(400).json({ error: result.error });
   }
   const intensity = ['calm', 'balanced', 'energetic'].includes(director) ? director : undefined;
-  const base = intensity ? directProject(result.project, { intensity }).project : result.project;
+  const withPov = pov?.name ? attachPov(result.project, pov) : result.project;
+  const base = intensity ? directProject(withPov, { intensity }).project : withPov;
   const project = save ? await saveProject(base) : base;
   res.json({ project });
 });

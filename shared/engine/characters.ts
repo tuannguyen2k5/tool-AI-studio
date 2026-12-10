@@ -631,6 +631,8 @@ export interface DrawCharacterOptions {
   phase?: number;
   /** 2.5D: góc xoay 3/4 về phía mặt quay (0 = nhìn thẳng … 1 = nghiêng hẳn) */
   yaw?: number;
+  /** Nhìn từ sau lưng (góc máy POV sau lưng nhân vật chính): thấy gáy, tóc, mũ — không thấy mặt */
+  back?: boolean;
 }
 
 export interface CharacterHands {
@@ -842,7 +844,8 @@ function drawCharacterInner(
   }
 
   // 2.5D: xoay 3/4 (mặt, tay sau, chân sau thu vào trong)
-  const yaw = Math.max(0, Math.min(1, opts.yaw ?? 0));
+  const back = !!opts.back;
+  const yaw = back ? 0 : Math.max(0, Math.min(1, opts.yaw ?? 0));
 
   // Người già hơi khom
   if (char.age === 'elder' && (anim === 'idle' || anim === 'talk' || anim === 'nod' || anim === 'think')) leanAngle += 0.05;
@@ -895,7 +898,7 @@ function drawCharacterInner(
   withHead(() => {
     ctx.save();
     ctx.translate(-yaw * headR * 0.12, 0);
-    drawBackHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
+    if (!back) drawBackHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
     ctx.restore();
   });
   drawCharacterCustomLayers(ctx, char.customLayers, 'back', u, t, artStyle);
@@ -950,7 +953,14 @@ function drawCharacterInner(
     drawArm(ctx, torsoW * 0.45, shoulderY + u * 0.05, rightArmAngle, u, char, artStyle, false, opts.holding, leanAngle, t);
 
   withHead(() => {
-    // 6. Head & Face
+    // 6. Head & Face (sau lưng: gáy + tóc phủ đầu)
+    if (back) {
+      drawBackOfHead(ctx, char, headCY, headR, artStyle);
+      drawBackHair(ctx, char.hairStyle, char.hairColor, headCY, headR, artStyle);
+      drawHeadwear(ctx, char.headwear, char.outfitAccentColor, headCY, headR, u, artStyle);
+      drawCharacterCustomLayers(ctx, char.customLayers, 'head', u, t, artStyle);
+      return;
+    }
     drawHeadAndFace(
       ctx,
       char,
@@ -1274,6 +1284,44 @@ function drawOutfit(
     ctx.stroke();
   }
 
+  ctx.restore();
+}
+
+/** Đầu nhìn từ phía sau: hai tai, da gáy, tóc phủ kín phần trên (trừ người hói) */
+function drawBackOfHead(ctx: CanvasCtx2D, char: CharacterDef, headCY: number, headR: number, artStyle: ArtStyle) {
+  if (char.gender !== 'robot') {
+    drawStyledCircle(ctx, -headR * 0.96, headCY + headR * 0.08, headR * 0.18, char.skinColor, artStyle, 2.5);
+    drawStyledCircle(ctx, headR * 0.96, headCY + headR * 0.08, headR * 0.18, char.skinColor, artStyle, 2.5);
+  }
+  drawStyledCircle(ctx, 0, headCY, headR, char.gender === 'robot' ? char.outfitAccentColor : char.skinColor, artStyle, 3);
+  // Hói thật (không đội gì) thì chỉ đánh bóng gáy; có mũ thì vẫn thấy tóc dưới vành mũ
+  if ((char.hairStyle === 'bald' && (!char.headwear || char.headwear === 'none')) || char.gender === 'robot') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.beginPath();
+    ctx.ellipse(0, headCY + headR * 0.55, headR * 0.7, headR * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  // Tóc phủ từ đỉnh xuống gần gáy, mép dưới hơi cong
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, headCY, headR * 0.97, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = char.hairColor;
+  ctx.beginPath();
+  ctx.moveTo(-headR * 1.1, headCY + headR * 0.42);
+  ctx.quadraticCurveTo(0, headCY + headR * 0.7, headR * 1.1, headCY + headR * 0.42);
+  ctx.lineTo(headR * 1.1, headCY - headR * 1.2);
+  ctx.lineTo(-headR * 1.1, headCY - headR * 1.2);
+  ctx.closePath();
+  ctx.fill();
+  // Vệt sáng trên tóc
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.beginPath();
+  ctx.ellipse(-headR * 0.3, headCY - headR * 0.5, headR * 0.35, headR * 0.16, -0.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 

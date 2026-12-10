@@ -13,7 +13,7 @@ import type {
   SceneLightKind,
 } from '../types.js';
 
-export const HELD_ITEMS: HeldItemId[] = ['spear', 'sword', 'flag', 'torch', 'lantern', 'scroll', 'book', 'hoe', 'brush', 'rope'];
+export const HELD_ITEMS: HeldItemId[] = ['spear', 'sword', 'flag', 'torch', 'lantern', 'scroll', 'book', 'hoe', 'brush', 'rope', 'seal', 'map'];
 export const HELD_ITEM_LABELS: Record<HeldItemId, string> = {
   spear: 'Giáo',
   sword: 'Kiếm',
@@ -25,6 +25,8 @@ export const HELD_ITEM_LABELS: Record<HeldItemId, string> = {
   hoe: 'Cuốc',
   brush: 'Bút lông',
   rope: 'Cuộn dây',
+  seal: 'Ấn vàng',
+  map: 'Bản đồ',
 };
 export const FACE_DETAILS: FaceDetailId[] = ['wrinkles', 'eye_bags', 'stubble', 'scar', 'freckles', 'mole'];
 export const FACE_DETAIL_LABELS: Record<FaceDetailId, string> = {

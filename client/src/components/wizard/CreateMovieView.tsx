@@ -48,6 +48,10 @@ export const CreateMovieView: React.FC = () => {
   const [autoDesignVisuals, setAutoDesignVisuals] = useState(true);
   const [editorPass, setEditorPass] = useState(true);
   const [dramatize, setDramatize] = useState(true);
+  const [povOn, setPovOn] = useState(false);
+  const [povName, setPovName] = useState('');
+  const [povColdOpen, setPovColdOpen] = useState(true);
+  const povOpt = povOn && povName.trim() ? { name: povName.trim(), person: 'second' as const, coldOpen: povColdOpen } : undefined;
   const directorValue: DirectorIntensity | 'off' =
     director === 'auto' ? (aspectRatio === '9:16' ? 'energetic' : 'balanced') : director;
 
@@ -85,6 +89,7 @@ export const CreateMovieView: React.FC = () => {
       targetMinutes: durationPreset.minutes,
       dialogueDensity,
       notes,
+      pov: povOpt,
     };
     return durationPreset.minutes > 6
       ? buildOutlinePrompt(opts)
@@ -99,6 +104,9 @@ export const CreateMovieView: React.FC = () => {
     dialogueDensity,
     notes,
     selectedNichePack,
+    povOn,
+    povName,
+    povColdOpen,
   ]);
 
   const handleSelectNiche = (n: NicheId) => {
@@ -135,6 +143,7 @@ export const CreateMovieView: React.FC = () => {
           autoDesignVisuals,
           editorPass,
           dramatize,
+          pov: povOpt,
         }),
       });
 
@@ -193,7 +202,7 @@ export const CreateMovieView: React.FC = () => {
         aspectRatio,
         artStyle,
         language,
-      }, directorValue === 'off' ? undefined : directorValue);
+      }, directorValue === 'off' ? undefined : directorValue, povOpt);
       await openProjectById(res.project.id);
       setActiveTab('script');
       showToast(`Đã nhập thành công "${res.project.title}"!`);
@@ -402,6 +411,32 @@ export const CreateMovieView: React.FC = () => {
                   placeholder="VD: Kể lôi cuốn, nhiều ví dụ cụ thể..."
                   className="mt-1 w-full bg-[#0b0e14] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200"
                 />
+              </div>
+              <div className="sm:col-span-2 p-2.5 rounded-lg bg-amber-500/5 border border-amber-500/30 space-y-2">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input type="checkbox" checked={povOn} onChange={(e) => setPovOn(e.target.checked)} className="mt-0.5" />
+                  <span>
+                    <span className="font-semibold text-amber-200 block">🎮 POV nhập vai: người xem "là" một nhân vật</span>
+                    <span className="text-[11px] text-slate-400">
+                      Lời kể ngôi thứ hai ("Bạn là…"), nhân vật đó luôn có mặt, máy quay có góc nhìn thứ nhất (đôi tay cầm ấn, thư, bản đồ),
+                      góc sau lưng, cận cực mặt, bảng thông số kiểu game. Có thể nhập vai cả nhân vật phe địch.
+                    </span>
+                  </span>
+                </label>
+                {povOn && (
+                  <div className="pl-6 space-y-2">
+                    <input
+                      value={povName}
+                      onChange={(e) => setPovName(e.target.value)}
+                      placeholder="Bạn nhập vai ai? VD: Thoát Hoan, Trần Hưng Đạo, cô bé bán diêm…"
+                      className="w-full bg-[#0b0e14] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200"
+                    />
+                    <label className="flex items-center gap-2 cursor-pointer text-[11px] text-slate-300">
+                      <input type="checkbox" checked={povColdOpen} onChange={(e) => setPovColdOpen(e.target.checked)} />
+                      Mở bằng khoảnh khắc cao trào rồi "◀◀ tua lại" về đầu câu chuyện
+                    </label>
+                  </div>
+                )}
               </div>
               <label className="sm:col-span-2 flex items-start gap-2.5 p-2.5 rounded-lg bg-violet-500/5 border border-violet-500/30 cursor-pointer">
                 <input type="checkbox" checked={editorPass} onChange={(e) => setEditorPass(e.target.checked)} className="mt-0.5" />

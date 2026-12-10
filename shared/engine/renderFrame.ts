@@ -14,6 +14,7 @@ import { drawCharacter, getCharacterPreset } from './characters.js';
 import { drawProp } from './props.js';
 import { buildCrowdMembers, crowdVisible } from './crowd.js';
 import { drawLightSources, drawSceneLighting } from './lighting.js';
+import { drawBehindHero, drawPovHands } from './povShots.js';
 import { drawBrandWatermark } from '../brand/brandKit.js';
 import { drawProjectSubtitle } from './captions.js';
 import {
@@ -165,8 +166,12 @@ function drawSingleSceneContent(
     return activeDialogue;
   }
 
+  // Góc máy nhập vai đang chạy: nhân vật chính được thay bằng đôi tay / tấm lưng ở tiền cảnh
+  const pov = scene.shots?.length ? activePovShot(scene, localT) : undefined;
+  const hero = pov ? scene.actors.find((a) => a.id === pov.heroActorId) : undefined;
+
   // 3. Actors sorted by Y (depth)
-  const actorsSorted = [...scene.actors].sort((a, b) => a.y - b.y);
+  const actorsSorted = [...scene.actors].filter((a) => a !== hero).sort((a, b) => a.y - b.y);
   // Lời người kể (narrator) do người dẫn chuyện trên hình nói: chỉ nhép môi 1 người dẫn đầu tiên
   const narratorHostId =
     activeDialogue?.characterId === 'narrator' && !scene.actors.some((a) => a.characterId === 'narrator' || a.id === 'narrator')
@@ -327,6 +332,18 @@ function drawSingleSceneContent(
   if (scene.lights?.length) drawSceneLighting(ctx, scene, w, h, globalTimeSec);
 
   ctx.restore();
+
+  // Tiền cảnh nhập vai (tọa độ màn hình, không theo máy quay)
+  if (pov && hero) {
+    const heroDef = project.characters.find((c) => c.id === hero.characterId) ?? getCharacterPreset(hero.characterId);
+    if (pov.pov === 'hands') drawPovHands(ctx, heroDef, pov.heroItem, w, h, globalTimeSec, project.artStyle);
+    else {
+      const hx = stageX(hero, scene.actions, localT);
+      const side: -1 | 1 = hx <= pov.focusX ? -1 : 1;
+      const speaking = !!activeDialogue && (activeDialogue.characterId === hero.characterId || activeDialogue.characterId === hero.id);
+      drawBehindHero(ctx, heroDef, side, w, h, globalTimeSec, project.artStyle, speaking);
+    }
+  }
 
   // 5. Text / Callout overlays (screen space)
   for (const tc of layers === 'all' ? scene.texts : []) {
@@ -528,6 +545,22 @@ export function renderMovieFrame(
       ctx.translate(-w / 2, -h / 2);
       activeDialogue = drawSingleSceneContent(ctx, project, scene, localT, globalTimeSec, w, h, options);
       ctx.restore();
+    } else if (transition === 'rewind') {
+      // Tua lại: cảnh trước chạy NGƯỢC nhanh, mất màu, sọc nhiễu + nhãn "◀◀ TUA LẠI"; cuối cùng lóe trắng sang cảnh mới
+      if (rawP < 0.8) {
+        const back = Math.max(0, prevScene.duration - (localT / transDur) * Math.min(prevScene.duration, 8));
+        const tear = Math.sin(localT * 53) * w * 0.012;
+        ctx.save();
+        ctx.translate(tear, 0);
+        drawSingleSceneContent(ctx, project, prevScene, back, globalTimeSec, w, h, { ...options, interactive: false });
+        ctx.restore();
+        drawRewindOverlay(ctx, w, h, localT, rawP / 0.8);
+        activeDialogue = findActiveDialogue(scene, localT);
+      } else {
+        activeDialogue = drawSingleSceneContent(ctx, project, scene, localT, globalTimeSec, w, h, options);
+        ctx.fillStyle = `rgba(255, 255, 255, ${(1 - (rawP - 0.8) / 0.2).toFixed(3)})`;
+        ctx.fillRect(0, 0, w, h);
+      }
     } else if (transition === 'glitch') {
       if (rawP < 0.45) {
         drawSingleSceneContent(ctx, project, prevScene, prevLocalT, globalTimeSec, w, h, {
@@ -586,6 +619,127 @@ export function renderMovieFrame(
       options.imageCache
     );
   }
+}
+
+/**
+ * Bảng thông số kiểu game (POV nhập vai): nhãn nhỏ phía trên, giá trị to phía dưới.
+ * Chữ dạng "NHÃN|GIÁ TRỊ"; giá trị mở đầu bằng số thì đếm dần từ 0 lên trong ~0,7 giây.
+ */
+function drawHudText(
+  ctx: CanvasCtx2D,
+  tc: TextClip,
+  elapsed: number,
+  px: number,
+  py: number,
+  fontSize: number,
+  artStyle: MovieProject['artStyle'],
+  isSelected: boolean
+) {
+  const [rawLabel, rawValue] = tc.text.includes('|') ? tc.text.split('|', 2) : ['', tc.text];
+  const label = rawLabel.trim();
+  let value = rawValue.trim();
+  const m = /^(\d{1,3}(?:[.,]\d{3})+|\d+)(.*)$/.exec(value);
+  // Năm (4 chữ số đứng riêng) không đếm, giữ nguyên
+  if (m && !/^\d{4}$/.test(m[1]) && elapsed < 0.7) {
+    const target = Number(m[1].replace(/[.,]/g, ''));
+    const p = Math.min(1, elapsed / 0.7);
+    const n = Math.round(target * (1 - Math.pow(1 - p, 3)));
+    const sep = m[1].includes('.') ? '.' : m[1].includes(',') ? ',' : '';
+    value = (sep ? n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, sep) : String(n)) + m[2];
+  }
+  const pop = Math.min(1, elapsed * 6);
+  const scale = pop < 0.7 ? 0.6 + (pop / 0.7) * 0.5 : 1.1 - ((pop - 0.7) / 0.3) * 0.1;
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.scale(scale, scale);
+  ctx.font = getFontString(fontSize, '800', artStyle);
+  const vw = ctx.measureText(value).width;
+  const lf = Math.round(fontSize * 0.42);
+  ctx.font = getFontString(lf, 'bold', artStyle);
+  const lw = label ? ctx.measureText(label).width : 0;
+  const boxW = Math.max(vw, lw) + fontSize * 0.9;
+  const boxH = fontSize * 1.25 + (label ? lf * 1.3 : 0);
+  const x0 = -boxW / 2;
+  const y0 = -boxH / 2;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.fillRect(x0, y0, boxW, boxH);
+  ctx.strokeStyle = tc.bgColor && tc.bgColor !== 'transparent' ? tc.bgColor : '#fbbf24';
+  ctx.lineWidth = Math.max(2, fontSize * 0.06);
+  ctx.strokeRect(x0, y0, boxW, boxH);
+  // Góc nhấn kiểu giao diện game
+  ctx.fillStyle = ctx.strokeStyle;
+  const c = fontSize * 0.22;
+  ctx.fillRect(x0 - ctx.lineWidth, y0 - ctx.lineWidth, c, ctx.lineWidth * 2);
+  ctx.fillRect(x0 + boxW - c + ctx.lineWidth, y0 + boxH - ctx.lineWidth, c, ctx.lineWidth * 2);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (label) {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(label, 0, y0 + lf * 0.95);
+  }
+  ctx.font = getFontString(fontSize, '800', artStyle);
+  ctx.fillStyle = tc.color || '#fde047';
+  ctx.fillText(value, 0, y0 + (label ? lf * 1.3 : 0) + fontSize * 0.66);
+  if (isSelected) {
+    ctx.strokeStyle = '#facc15';
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(x0 - 6, y0 - 6, boxW + 12, boxH + 12);
+  }
+  ctx.restore();
+}
+
+/** Góc máy nhập vai đang chạy tại localT (nếu có) */
+export function activePovShot(scene: Scene, localT: number): CameraShot | undefined {
+  let shot: CameraShot | undefined;
+  for (const s of scene.shots ?? []) if (localT >= s.startTime) shot = s;
+  return shot?.pov && shot.heroActorId ? shot : undefined;
+}
+
+/** Lớp phủ băng hình tua ngược: mất màu, sọc quét, dải nhiễu chạy dọc, nhãn ◀◀ TUA LẠI */
+function drawRewindOverlay(ctx: CanvasCtx2D, w: number, h: number, t: number, p: number) {
+  ctx.save();
+  // Mất màu + ám xanh lạnh
+  ctx.globalCompositeOperation = 'saturation';
+  ctx.fillStyle = `rgba(128,128,128,${(0.55 + 0.35 * p).toFixed(3)})`;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(30, 50, 90, 0.18)';
+  ctx.fillRect(0, 0, w, h);
+  // Sọc quét ngang
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  const step = Math.max(3, Math.round(h / 180));
+  for (let y = 0; y < h; y += step * 2) ctx.fillRect(0, y, w, step);
+  // Dải nhiễu trắng trôi từ dưới lên
+  const bandY = h - ((t * 1.7) % 1) * h * 1.2;
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(0, bandY, w, h * 0.045);
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.fillRect(0, bandY + h * 0.06, w, h * 0.012);
+  // Nhãn ◀◀ TUA LẠI (nhấp nháy nhẹ)
+  const fs = Math.round(h * 0.055);
+  ctx.font = getFontString(fs, '800');
+  ctx.textBaseline = 'middle';
+  // Ký hiệu ◀◀ vẽ bằng hình (phông chữ máy chủ có thể thiếu glyph)
+  const label = 'TUA LẠI';
+  const icon = fs * 1.25;
+  const tw = ctx.measureText(label).width + icon;
+  const bx = w * 0.05;
+  const by = h * 0.08;
+  if (Math.sin(t * 9) > -0.6) {
+    ctx.fillStyle = 'rgba(15,23,42,0.75)';
+    ctx.fillRect(bx - fs * 0.35, by - fs * 0.7, tw + fs * 0.7, fs * 1.4);
+    ctx.fillStyle = '#ffffff';
+    for (const ox of [0, fs * 0.5]) {
+      ctx.beginPath();
+      ctx.moveTo(bx + ox, by);
+      ctx.lineTo(bx + ox + fs * 0.5, by - fs * 0.36);
+      ctx.lineTo(bx + ox + fs * 0.5, by + fs * 0.36);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillText(label, bx + icon, by);
+  }
+  ctx.restore();
 }
 
 function findActiveDialogue(scene: Scene, localT: number): DialogueClip | undefined {
@@ -662,6 +816,10 @@ function drawTextClipOverlay(
   const py = tc.y * h;
   const scaleFactor = h / 1080;
   const fontSize = Math.max(16, Math.round((tc.fontSize || 42) * scaleFactor));
+  if (tc.style === 'hud') {
+    drawHudText(ctx, tc, elapsed, px, py, fontSize, artStyle, isSelected);
+    return;
+  }
 
   let displayText = tc.text;
   if (tc.effect === 'typewriter') {

@@ -107,6 +107,13 @@ export const TRANSITION_CATALOG: TransitionMeta[] = [
     category: 'Năng động',
     description: 'Cắt lát rung kỹ thuật số — hợp chủ đề Công nghệ, Tài chính, Bí ẩn',
   },
+  {
+    id: 'rewind',
+    name: 'Tua lại (Rewind)',
+    shortIcon: '⏪',
+    category: 'Năng động',
+    description: 'Băng hình chạy ngược có sọc nhiễu — mở đầu bằng cao trào rồi quay về quá khứ (kiểu POV nhập vai)',
+  },
 ];
 
 export const AUTO_MIX_TRANSITIONS: TransitionType[] = [

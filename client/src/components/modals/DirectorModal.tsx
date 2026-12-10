@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Bot, Clapperboard, Copy, Eraser, Loader2, MessagesSquare, Sparkles, X } from 'lucide-react';
 import { buildDramatizePrompt, dramatizedCount, removeDramatization } from '@shared/director/dramatize';
 import type { AiShotPlan, CaptionStyle, DirectorIntensity, MovieProject, StagingMode } from '@shared/types';
-import { resolveStagingMode, STAGING_LABELS } from '@shared/director/storyCast';
+import { findNarratorId, resolveStagingMode, STAGING_LABELS } from '@shared/director/storyCast';
+import { isHostCharacter } from '@shared/engine/renderFrame';
 import {
   clearDirection,
   directProject,
@@ -254,6 +255,39 @@ export const DirectorModal: React.FC = () => {
               </span>
             </span>
           </label>
+
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-1.5">
+            <div className="font-semibold text-slate-100">🎮 POV nhập vai</div>
+            <div className="text-slate-400 leading-snug">
+              Người xem "là" nhân vật này: họ luôn có mặt; máy quay có góc nhìn thứ nhất (đôi tay cầm đồ vật được nhắc), góc sau lưng khi họ đối
+              mặt người khác, cận cực mặt lúc căng thẳng; con số hiện thành bảng thông số. Cảnh có "Nhãn tua lại" sẽ chuyển bằng ◀◀ TUA LẠI.
+            </div>
+            <select
+              value={project.pov?.characterId ?? ''}
+              onChange={(e) =>
+                setProject(
+                  {
+                    ...project,
+                    pov: e.target.value
+                      ? { characterId: e.target.value, person: project.pov?.person ?? 'second', coldOpen: project.pov?.coldOpen ?? true }
+                      : undefined,
+                  },
+                  true
+                )
+              }
+              className="w-full bg-[#0b0e14] border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200"
+            >
+              <option value="">Tắt (kể bình thường)</option>
+              {project.characters
+                .filter((c) => c.id !== findNarratorId(project) && !isHostCharacter(c.id, c))
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+            {project.pov && <div className="text-amber-200/80">Bấm nút dựng phim bên dưới để áp dụng.</div>}
+          </div>
 
           {chosenStaging === 'story' && (
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 space-y-2">
