@@ -74,7 +74,10 @@ Vào **Kịch bản & Chấm điểm**.
 - **Biên tập viên AI** có thể chạy lại bất cứ lúc nào. Nó không cho phép bản sửa làm mất con số, năm tháng hoặc rút ngắn quá 15%.
 - **Kiểm chứng sự kiện:** AI kiểm từng câu có năm, tên, con số và đánh dấu đúng, đáng ngờ hoặc sai kèm đề xuất sửa.
 - **Chấm điểm 4 nền tảng** (YouTube, Shorts, TikTok, Facebook Reels): nên đạt từ 80 điểm. Có nút áp dụng gợi ý tự động.
-- Bấm **Tạo toàn bộ giọng đọc TTS**. App tạo giọng, khớp khẩu hình từng chữ và xếp lại nhịp nghỉ giữa các câu. Câu thoại của nhân vật được đọc bằng giọng riêng của nhân vật đó; nếu trùng giọng người dẫn, máy tự đổi cao độ.
+- Bấm **Tạo toàn bộ giọng đọc TTS**. App tạo giọng, khớp khẩu hình từng chữ và xếp lại nhịp nghỉ giữa các câu. Người dẫn chuyện một giọng, **mỗi nhân vật có lời thoại một giọng riêng**, không ai trùng ai.
+- Xem và chỉnh ở Studio → bảng phải (tab Dự án) → **Phân vai giọng**: nghe thử từng người bằng câu thoại đầu tiên của họ, đổi giọng gốc hoặc cao độ. Đổi xong bấm tạo giọng lại.
+- Edge (miễn phí) chỉ có 2 giọng tiếng Việt (1 nam, 1 nữ). Nhân vật cùng giới được tách bằng cao độ và nhịp: trẻ con cao hơn, người già trầm và chậm hơn. Được khoảng 6 nhân vật nam (hoặc nữ) nghe khác nhau. Phim đông nhân vật hơn thì tích **mượn thêm giọng đa ngôn ngữ** (giọng khác hẳn nhưng đọc tiếng Việt hơi lơ lớ).
+- Dùng OpenAI TTS thì mỗi nhân vật được một giọng thật khác nhau. ElevenLabs hiện vẫn đọc cả phim bằng một giọng (chọn trong Cài đặt).
 - Mỗi khi đổi lời (sửa tay, Biên tập viên, Kịch hóa), bấm tạo giọng lại. Câu nào không đổi thì giữ giọng cũ, không tốn thời gian.
 - Muốn dùng giọng thật: trong Studio, chọn câu thoại và bấm **Thu âm** (hoặc tải file giọng lên) ở bảng bên phải.
 
@@ -83,7 +86,7 @@ Vào **Kịch bản & Chấm điểm**.
 Mở menu **Công cụ** trên thanh trên cùng.
 
 - **Phân cảnh:** xem mỗi địa điểm trong truyện đang dùng bối cảnh nào. Cùng một nơi thì luôn cùng một bối cảnh. Nơi nào khớp kém sẽ được đánh dấu; bạn có thể đổi bối cảnh, bấm **AI vẽ riêng**, bật/tắt biến thể theo giờ trong ngày, hoặc **Về bối cảnh gốc**.
-- **AI vẽ hình:** AI đọc kịch bản rồi thiết kế nhân vật và vẽ bối cảnh vector riêng. Bối cảnh vẽ ra được tự chấm điểm; nếu dưới 65 điểm, AI vẽ lại một lần.
+- **AI vẽ hình:** AI đọc kịch bản rồi thiết kế nhân vật và vẽ bối cảnh vector riêng. Bối cảnh vẽ ra được tự chấm điểm; nếu dưới 65 điểm, AI vẽ lại một lần. Việc vẽ dùng **Model vẽ nhân vật & bối cảnh** trong Cài đặt AI: chọn model mạnh nhất còn lượt (đời mới, Pro hoặc Flash; tránh Flash-Lite). Vẽ chỉ tốn vài lượt mỗi phim, còn lời kể, góc máy… vẫn dùng model chính. Bấm **Kiểm tra model gọi được** thì app tự gợi ý model vẽ.
 - **Dàn cảnh tự động:** với kênh lịch sử, khi lời kể nhắc tới đoàn quân, dân làng… Đạo diễn thêm **quần chúng** đang làm đúng việc (kéo pháo, hành quân, reo hò, cày ruộng, hoảng loạn). Khi có đèn dầu, nến, đống lửa, đuốc, ánh trăng (hoặc cảnh đêm trong nhà), Đạo diễn thêm **nguồn sáng** với quầng sáng ấm và góc tối.
 
 ### Bước 4: Đạo diễn AI và nhân vật tự diễn

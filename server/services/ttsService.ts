@@ -1,4 +1,5 @@
-import { distinctVoice, findNarratorId } from '../../shared/director/storyCast.js';
+import { findNarratorId } from '../../shared/director/storyCast.js';
+import { castProjectVoices, dialogueVoiceOverride, isOpenAiVoice, resolveDialogueVoice } from '../../shared/audio/voiceCasting.js';
 import { expressiveProsody } from '../../shared/audio/soundDesign.js';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -69,6 +70,17 @@ function buildFallbackWordTimings(text: string, duration: number): WordTiming[] 
   }));
 }
 
+/** OpenAI: voiceId là tên giọng OpenAI (do phân vai) thì dùng, không thì giọng trong Cài đặt */
+function openAiVoiceFor(voiceId: string, settings: { openaiTtsVoice?: string } | null): string {
+  return isOpenAiVoice(voiceId) ? voiceId : settings?.openaiTtsVoice || 'alloy';
+}
+
+/** ElevenLabs: nhân vật được dán sẵn Voice ID của ElevenLabs (không phải giọng Edge "...Neural") thì dùng */
+function elevenVoiceFor(voiceId: string, settings: { elevenlabsVoiceId?: string } | null): string {
+  const own = voiceId && !/Neural$/.test(voiceId) && !isOpenAiVoice(voiceId) && /^[A-Za-z0-9]{16,32}$/.test(voiceId);
+  return own ? voiceId : settings?.elevenlabsVoiceId || 'EXAVITQu4vr4xnSDxMaL';
+}
+
 export async function synthesizeTts(params: {
   text: string;
   voiceId?: string;
@@ -136,7 +148,7 @@ export async function synthesizeTts(params: {
   if (provider === 'openai') {
     return synthesizeOpenAiTts({
       text,
-      voice: settings?.openaiTtsVoice || 'alloy',
+      voice: openAiVoiceFor(voiceId, settings),
       rate,
       hash,
       mp3Path,
@@ -149,7 +161,7 @@ export async function synthesizeTts(params: {
   if (provider === 'elevenlabs') {
     return synthesizeElevenLabsTts({
       text,
-      voiceId: settings?.elevenlabsVoiceId || 'EXAVITQu4vr4xnSDxMaL',
+      voiceId: elevenVoiceFor(voiceId, settings),
       hash,
       mp3Path,
       metaPath,
@@ -258,6 +270,8 @@ export async function synthesizeProjectTts(
     voiceId: string;
     rate: number;
     pitch: number;
+    /** Người dùng tự đặt giọng/nhịp/cao độ cho câu này */
+    userSet: boolean;
     hash: string;
     mp3Path: string;
     metaPath: string;
@@ -267,27 +281,16 @@ export async function synthesizeProjectTts(
 
   const prepared: PreparedJob[] = [];
   const narratorId = findNarratorId(cloned);
+  // Phân giọng: người dẫn một giọng, mỗi nhân vật có lời thoại một giọng riêng
+  const cast = castProjectVoices(cloned, { provider, openaiNarratorVoice: settings?.openaiTtsVoice });
   for (let i = 0; i < jobs.length; i++) {
     const { sceneIdx, dlgIdx } = jobs[i];
     const dlg = cloned.scenes[sceneIdx].dialogues[dlgIdx];
-    const charDef = cloned.characters.find((c) => c.id === dlg.characterId);
-    const baseVoiceId =
-      dlg.voiceId ||
-      (dlg.characterId === 'narrator' ? cloned.narratorVoice : charDef?.voiceId) ||
-      cloned.narratorVoice;
-    const baseRate =
-      dlg.rate ??
-      (dlg.characterId === 'narrator' ? cloned.narratorRate : charDef?.voiceRate) ??
-      1.0;
-    const basePitch = dlg.pitch ?? charDef?.voicePitch ?? 0;
-    // Nhân vật nói trực tiếp mà trùng giọng người dẫn → tự đổi cao độ để nghe ra người khác
-    const tuned =
-      dlg.voiceId || dlg.pitch !== undefined || !charDef
-        ? { voiceId: baseVoiceId, rate: baseRate, pitch: basePitch }
-        : distinctVoice(cloned, dlg.characterId, { voiceId: baseVoiceId, rate: baseRate, pitch: basePitch });
+    const tuned = resolveDialogueVoice(cloned, dlg, cast);
+    const own = dialogueVoiceOverride(dlg);
     // Giọng diễn cảm theo tâm trạng cảnh (chỉ khi người dùng không tự đặt nhịp/cao độ cho câu)
     const expr =
-      dlg.rate !== undefined || dlg.pitch !== undefined
+      own.rate !== undefined || own.pitch !== undefined
         ? { rateMul: 1, pitchAdd: 0 }
         : expressiveProsody(cloned, sceneIdx, dlg, narratorId);
     const voiceId = tuned.voiceId;
@@ -300,8 +303,8 @@ export async function synthesizeProjectTts(
         : provider === 'azure'
           ? `azure:${voiceId}`
           : provider === 'openai'
-            ? `openai:${settings?.openaiTtsVoice || 'alloy'}`
-            : `11labs:${settings?.elevenlabsVoiceId || 'EXAVITQu4vr4xnSDxMaL'}`;
+            ? `openai:${openAiVoiceFor(voiceId, settings)}`
+            : `11labs:${elevenVoiceFor(voiceId, settings)}`;
     const hash = computeTtsHash(dlg.text.trim(), hashPrefix, rate, pitch);
     const mp3Path = path.join(TTS_CACHE_DIR, `${hash}.mp3`);
     const metaPath = path.join(TTS_CACHE_DIR, `${hash}.json`);
@@ -329,6 +332,7 @@ export async function synthesizeProjectTts(
       voiceId,
       rate,
       pitch,
+      userSet: Object.keys(own).length > 0,
       hash,
       mp3Path,
       metaPath,
@@ -498,9 +502,11 @@ export async function synthesizeProjectTts(
     dlg.audioDuration = res.duration;
     dlg.duration = res.duration;
     dlg.wordTimings = res.wordTimings;
+    // Ghi lại giọng đã dùng; người dùng không tự đặt thì đánh dấu do app ghi (lần sau phân vai lại)
     dlg.voiceId = job.voiceId;
     dlg.rate = job.rate;
     dlg.pitch = job.pitch;
+    dlg.voiceAuto = !job.userSet;
 
     if (job.dlgIdx > 0) {
       const prev = scene.dialogues[job.dlgIdx - 1];

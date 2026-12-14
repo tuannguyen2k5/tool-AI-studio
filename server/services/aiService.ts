@@ -200,6 +200,17 @@ interface LlmCallResult {
   sources: SourceCitation[];
 }
 
+/**
+ * Gọi AI cho việc VẼ (thiết kế nhân vật, bối cảnh vector, vẽ lại bối cảnh yếu): dùng model vẽ riêng
+ * trong Cài đặt (model mạnh hơn vẽ bố cục đẹp hơn), hết lượt thì vẫn xoay vòng như thường.
+ */
+export async function callArtLlm(prompt: string): Promise<LlmCallResult> {
+  const settings = await getSettings();
+  const art = settings.geminiArtModel?.trim();
+  if (settings.activeProvider !== 'gemini' || !art) return callLlm(prompt);
+  return callLlm(prompt, { geminiModel: art, geminiUseSearch: false });
+}
+
 export async function callLlm(prompt: string, override?: Partial<AiSettings>): Promise<LlmCallResult> {
   const settings = { ...(await getSettings()), ...override };
   const provider = settings.activeProvider;
@@ -698,7 +709,7 @@ Chỉ trả về đúng đoạn lời thoại mới (không giải thích, khôn
 
 export async function generateCharacterWithAi(description: string): Promise<CharacterDef> {
   const prompt = buildCharacterAiPrompt(description);
-  const res = await callLlm(prompt);
+  const res = await callArtLlm(prompt);
   const parsed = parseCharacterFromPrompt(res.text);
   if (!parsed.ok) {
     throw new Error(parsed.error);
@@ -725,7 +736,7 @@ async function designProjectVisualsOnce(
   const chunkSize = 8;
   if (opts.scope === 'characters' || allTargets.length <= chunkSize) {
     const prompt = buildVisualDesignPrompt(project, opts);
-    const res = await callLlm(prompt);
+    const res = await callArtLlm(prompt);
     const design = parseVisualDesignReply(res.text, project);
     const applied = applyVisualDesignToProject(project, design, opts);
     return { ...applied, design };
@@ -745,7 +756,7 @@ async function designProjectVisualsOnce(
       styleHint: opts.styleHint,
       sceneIds: slice,
     };
-    const res = await callLlm(buildVisualDesignPrompt(curProject, chunkOpts));
+    const res = await callArtLlm(buildVisualDesignPrompt(curProject, chunkOpts));
     const parsed = parseVisualDesignReply(res.text, curProject);
     const applied = applyVisualDesignToProject(curProject, parsed, chunkOpts);
     curProject = applied.project;
@@ -800,7 +811,7 @@ export async function designProjectVisualsWithAi(
         result.project,
         weak.map((g) => ({ spec: g.spec, issues: g.issues, location: locOf(g.spec.id) }))
       );
-      const res = await callLlm(prompt);
+      const res = await callArtLlm(prompt);
       const parsed = parseVisualDesignReply(res.text, result.project);
       for (const nb of parsed.backgrounds) {
         const old = weak.find((g) => g.spec.id === nb.id);

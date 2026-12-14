@@ -41,6 +41,8 @@ import { getVoice } from '@shared/audio/voices';
 import { api, type BgmFileItem } from '../../api/client';
 import { VoiceRecorder } from './VoiceRecorder';
 import { SceneDressingPanel } from './SceneDressingPanel';
+import { VoiceCastPanel } from './VoiceCastPanel';
+import { castProjectVoices, resolveDialogueVoice } from '@shared/audio/voiceCasting';
 
 const EMOTIONS: { id: EmotionId; label: string }[] = [
   { id: 'neutral', label: 'Bình thường' },
@@ -143,13 +145,14 @@ export const RightInspector: React.FC = () => {
     if (!dlg) return;
     setTtsBusy(true);
     try {
-      const char = project.characters.find((c) => c.id === dlg.characterId);
-      const res = await api.synthesizeText({
-        text: dlg.text,
-        voiceId: dlg.voiceId || char?.voiceId || project.narratorVoice,
-        rate: dlg.rate ?? char?.voiceRate ?? project.narratorRate,
-        pitch: dlg.pitch ?? char?.voicePitch ?? 0,
+      // Cùng cách phân vai giọng như khi tạo giọng cả phim
+      const { aiSettings } = useStudioStore.getState();
+      const cast = castProjectVoices(project, {
+        provider: aiSettings?.ttsProvider,
+        openaiNarratorVoice: aiSettings?.openaiTtsVoice,
       });
+      const v = resolveDialogueVoice(project, dlg, cast);
+      const res = await api.synthesizeText({ text: dlg.text, voiceId: v.voiceId, rate: v.rate, pitch: v.pitch });
       mutateProject((d) => {
         const sc = d.scenes[selectedSceneIndex];
         const target = sc?.dialogues.find((x) => x.id === dlgId);
@@ -968,6 +971,8 @@ export const RightInspector: React.FC = () => {
                 <VoiceOptions current={project.narratorVoice} />
               </select>
             </div>
+
+            <VoiceCastPanel />
 
             <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
               <label className="text-[11px] text-slate-400">Kiểu phụ đề mặc định</label>

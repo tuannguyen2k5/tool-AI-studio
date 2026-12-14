@@ -10,6 +10,18 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** Ước lượng model vẽ giỏi hơn: đời mới hơn, Pro > Flash > Flash-Lite; Gemma đứng sau */
+function artModelRank(id: string): number {
+  const low = id.toLowerCase();
+  if (!low.startsWith('gemini')) return 0;
+  const v = Number(low.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? (low.includes('latest') ? 3 : 2));
+  let score = v * 10;
+  if (low.includes('pro')) score += 6;
+  else if (low.includes('flash-lite')) score -= 4;
+  if (low.includes('preview')) score -= 0.5;
+  return score;
+}
+
 export const SettingsModal: React.FC = () => {
   const { settingsModalOpen, setSettingsModalOpen, aiSettings, updateAiSettings, showToast } =
     useStudioStore();
@@ -121,7 +133,11 @@ export const SettingsModal: React.FC = () => {
         return st === 'ok' || st === 'quota';
       });
       const okCount = usable.filter((m) => res.results[m]?.status === 'ok').length;
-      setForm({ ...form, geminiModelPool: usable });
+      // Chưa chọn model vẽ → gợi ý model gọi được có khả năng vẽ tốt nhất
+      const okModels = shownModels.filter((m) => res.results[m]?.status === 'ok');
+      const bestArt = [...okModels].sort((a, b) => artModelRank(b) - artModelRank(a))[0];
+      const artStillOk = form.geminiArtModel && res.results[form.geminiArtModel]?.status !== 'no_quota';
+      setForm({ ...form, geminiModelPool: usable, geminiArtModel: artStillOk ? form.geminiArtModel : bestArt || '' });
       showToast(
         `Gọi được ${okCount}/${shownModels.length} model (${usable.length - okCount} model đang tạm hết lượt). Đã đưa ${usable.length} model vào danh sách xoay vòng — nhớ bấm Lưu.`
       );
@@ -345,6 +361,28 @@ export const SettingsModal: React.FC = () => {
                   <p className="mt-1 text-[10px] text-slate-500">
                     Bấm “Tải model từ API Key” để lấy đủ model của key, rồi “Kiểm tra model gọi được” để tự tích các
                     model dùng được. Bấm vào tên để đặt làm model chính.
+                  </p>
+                </div>
+                <div>
+                  <label className="text-slate-400">Model vẽ nhân vật & bối cảnh</label>
+                  <select
+                    value={form.geminiArtModel ?? ''}
+                    onChange={(e) => setForm({ ...form, geminiArtModel: e.target.value })}
+                    className="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5"
+                  >
+                    <option value="">(Dùng model chính: {form.geminiModel})</option>
+                    {[...shownModels]
+                      .sort((a, b) => artModelRank(b) - artModelRank(a))
+                      .map((m) => (
+                        <option key={m} value={m}>
+                          {modelLabels[m] ? `${modelLabels[m]} — ${m}` : m}
+                          {probeResults[m]?.status === 'ok' ? ' ✓' : ''}
+                        </option>
+                      ))}
+                  </select>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    Vẽ nhân vật/bối cảnh chỉ tốn vài lượt mỗi phim nên dùng model mạnh nhất còn lượt (đời mới, Pro hoặc
+                    Flash; tránh Flash-Lite). Lời kể, góc máy… vẫn dùng model chính để tiết kiệm lượt.
                   </p>
                 </div>
                 <label className="flex items-center gap-2 cursor-pointer">

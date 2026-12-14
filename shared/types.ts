@@ -393,6 +393,8 @@ export interface DialogueClip {
   voiceId?: string;
   rate?: number;
   pitch?: number;
+  /** true = voiceId/rate/pitch do app ghi lại sau khi tạo giọng (không phải người dùng tự đặt) */
+  voiceAuto?: boolean;
   audioHash?: string;
   audioUrl?: string;
   audioDuration?: number;
@@ -794,6 +796,8 @@ export interface MovieProject {
   language: 'vi' | 'en';
   narratorVoice: string;
   narratorRate: number;
+  /** Phân giọng nhân vật: multilingual = khi nhiều nhân vật cùng giới, mượn thêm giọng đa ngôn ngữ (hơi lơ lớ) */
+  voiceCast?: { multilingual?: boolean };
   showSubtitles: boolean;
   /** classic = cổ điển; karaoke; bounce; highlight_box; cinema_bar; comic_bubble; neon_glow; typewriter */
   captionStyle?: CaptionStyle;
@@ -1048,6 +1052,8 @@ export interface AiSettings {
   geminiUseSearch: boolean;
   /** Danh sách model Gemini xoay vòng khi model đang dùng hết hạn mức / quá tải (rỗng = dự phòng mặc định) */
   geminiModelPool?: string[];
+  /** Model Gemini riêng cho việc vẽ nhân vật & bối cảnh (rỗng = dùng model chính) */
+  geminiArtModel?: string;
   claudeApiKey: string;
   claudeModel: string;
   openaiApiKey: string;
