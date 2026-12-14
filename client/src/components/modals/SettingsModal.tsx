@@ -24,6 +24,11 @@ export const SettingsModal: React.FC = () => {
     'gemini-3.5-flash',
     'gemini-3.5-pro',
   ]);
+  const [modelLabels, setModelLabels] = useState<Record<string, string>>({});
+  const [probing, setProbing] = useState(false);
+  const [probeResults, setProbeResults] = useState<
+    Record<string, { status: 'ok' | 'quota' | 'no_quota' | 'error'; message?: string }>
+  >({});
   const [storageStats, setStorageStats] = useState<StorageStats | null>(null);
   const [cleaning, setCleaning] = useState(false);
 
@@ -33,6 +38,22 @@ export const SettingsModal: React.FC = () => {
       api.getStorageStats().then((r) => setStorageStats(r.stats)).catch(() => {});
     }
   }, [aiSettings, settingsModalOpen]);
+
+  // Mở Cài đặt mà đã có key Gemini → tự lấy danh sách model của key (không báo gì nếu lỗi)
+  const hasGeminiKey = Boolean(aiSettings?.geminiApiKey);
+  useEffect(() => {
+    if (!settingsModalOpen || !hasGeminiKey) return;
+    api
+      .listGeminiModels(aiSettings!.geminiApiKey)
+      .then((res) => {
+        if (res.models.length > 0) {
+          setAvailableModels(res.models);
+          setModelLabels(res.labels ?? {});
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsModalOpen, hasGeminiKey]);
 
   if (!settingsModalOpen || !form) return null;
 
@@ -61,6 +82,7 @@ export const SettingsModal: React.FC = () => {
       const res = await api.listGeminiModels(form.geminiApiKey);
       if (res.models.length > 0) {
         setAvailableModels(res.models);
+        setModelLabels(res.labels ?? {});
         if (!res.models.includes(form.geminiModel)) {
           const preferred =
             res.models.find((m) => m.includes('flash-lite')) ||
@@ -77,6 +99,54 @@ export const SettingsModal: React.FC = () => {
     } finally {
       setLoadingModels(false);
     }
+  };
+
+  const pool = form.geminiModelPool ?? [];
+  // Model đã chọn xoay vòng luôn hiện, kể cả khi chưa tải danh sách
+  const shownModels = [...new Set([...availableModels, ...pool])];
+  const togglePool = (m: string) => {
+    const next = pool.includes(m) ? pool.filter((x) => x !== m) : [...pool, m];
+    setForm({ ...form, geminiModelPool: next });
+  };
+
+  const handleProbeModels = async () => {
+    if (!form) return;
+    setProbing(true);
+    try {
+      const res = await api.probeGeminiModels(form.geminiApiKey, shownModels);
+      setProbeResults(res.results);
+      // Model gọi được (ok) hoặc chỉ tạm hết lượt (quota) → đưa vào danh sách xoay vòng
+      const usable = shownModels.filter((m) => {
+        const st = res.results[m]?.status;
+        return st === 'ok' || st === 'quota';
+      });
+      const okCount = usable.filter((m) => res.results[m]?.status === 'ok').length;
+      setForm({ ...form, geminiModelPool: usable });
+      showToast(
+        `Gọi được ${okCount}/${shownModels.length} model (${usable.length - okCount} model đang tạm hết lượt). Đã đưa ${usable.length} model vào danh sách xoay vòng — nhớ bấm Lưu.`
+      );
+    } catch (err: any) {
+      showToast(`Lỗi kiểm tra model: ${err.message}`);
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  const probeBadge = (m: string) => {
+    const r = probeResults[m];
+    if (!r) return null;
+    const map = {
+      ok: ['Gọi được', 'text-emerald-300 bg-emerald-500/10 border-emerald-500/40'],
+      quota: ['Tạm hết lượt', 'text-amber-300 bg-amber-500/10 border-amber-500/40'],
+      no_quota: ['Không có lượt free', 'text-rose-300 bg-rose-500/10 border-rose-500/40'],
+      error: ['Lỗi', 'text-rose-300 bg-rose-500/10 border-rose-500/40'],
+    } as const;
+    const [text, cls] = map[r.status];
+    return (
+      <span title={r.message} className={`px-1.5 rounded border text-[9px] shrink-0 ${cls}`}>
+        {text}
+      </span>
+    );
   };
 
   const handleClean = async (opts: { cleanExports?: boolean; cleanOrphanTts?: boolean }) => {
@@ -225,22 +295,57 @@ export const SettingsModal: React.FC = () => {
                     onChange={(e) => setForm({ ...form, geminiModel: e.target.value })}
                     className="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5"
                   />
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {availableModels.slice(0, 10).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setForm({ ...form, geminiModel: m })}
-                        className={`px-2 py-0.5 rounded text-[10px] border cursor-pointer ${
-                          form.geminiModel === m
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        {m}
-                      </button>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    Model chính được thử trước. Khi nó hết hạn mức / quá tải, app tự chuyển lần lượt sang các model
+                    được tích “Xoay vòng” bên dưới (model vừa hết lượt sẽ được bỏ qua một lúc).
+                  </p>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-slate-400">
+                      Danh sách xoay vòng ({pool.length} model{pool.length === 0 ? ' — đang dùng dự phòng mặc định' : ''})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleProbeModels}
+                      disabled={probing || loadingModels}
+                      title="Gọi thử mỗi model 1 lần (tốn 1 lượt/model) để biết model nào key của bạn dùng được"
+                      className="text-[11px] text-emerald-400 hover:underline cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                    >
+                      {probing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                      {probing ? 'Đang gọi thử...' : 'Kiểm tra model gọi được'}
+                    </button>
+                  </div>
+                  <div className="mt-1 max-h-52 overflow-y-auto rounded border border-slate-800 divide-y divide-slate-800/70">
+                    {shownModels.map((m) => (
+                      <div key={m} className="flex items-center gap-2 px-2 py-1 hover:bg-slate-900/60">
+                        <input
+                          type="checkbox"
+                          checked={pool.includes(m)}
+                          onChange={() => togglePool(m)}
+                          title="Xoay vòng"
+                          className="cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, geminiModel: m })}
+                          title="Đặt làm model chính"
+                          className={`flex-1 min-w-0 text-left truncate cursor-pointer ${
+                            form.geminiModel === m ? 'text-amber-300 font-semibold' : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {m}
+                          {modelLabels[m] && <span className="text-slate-500 font-normal"> · {modelLabels[m]}</span>}
+                          {form.geminiModel === m && <span className="text-[9px] text-amber-400"> (chính)</span>}
+                        </button>
+                        {probeBadge(m)}
+                      </div>
                     ))}
                   </div>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    Bấm “Tải model từ API Key” để lấy đủ model của key, rồi “Kiểm tra model gọi được” để tự tích các
+                    model dùng được. Bấm vào tên để đặt làm model chính.
+                  </p>
                 </div>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input

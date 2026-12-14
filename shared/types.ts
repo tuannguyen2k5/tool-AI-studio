@@ -1046,6 +1046,8 @@ export interface AiSettings {
   geminiApiKey: string;
   geminiModel: string;
   geminiUseSearch: boolean;
+  /** Danh sách model Gemini xoay vòng khi model đang dùng hết hạn mức / quá tải (rỗng = dự phòng mặc định) */
+  geminiModelPool?: string[];
   claudeApiKey: string;
   claudeModel: string;
   openaiApiKey: string;

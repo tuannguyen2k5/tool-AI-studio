@@ -206,10 +206,19 @@ export const api = {
       body: JSON.stringify(settings),
     }),
   listGeminiModels: (geminiApiKey: string) =>
-    reqJson<{ models: string[] }>('/api/settings/gemini-models', {
+    reqJson<{
+      models: string[];
+      labels?: Record<string, string>;
+      cooldowns?: Record<string, { untilMs: number; kind: string }>;
+    }>('/api/settings/gemini-models', {
       method: 'POST',
       body: JSON.stringify({ geminiApiKey }),
     }),
+  probeGeminiModels: (geminiApiKey: string, models: string[]) =>
+    reqJson<{ results: Record<string, { status: 'ok' | 'quota' | 'no_quota' | 'error'; message?: string }> }>(
+      '/api/settings/gemini-models/probe',
+      { method: 'POST', body: JSON.stringify({ geminiApiKey, models }) }
+    ),
 
   getChannelProfile: () => reqJson<{ profile: ChannelProfile }>('/api/channel-profile'),
   saveChannelProfile: (profile: Partial<ChannelProfile>) =>

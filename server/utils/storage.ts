@@ -88,6 +88,7 @@ export const DEFAULT_SETTINGS: AiSettings = {
   geminiApiKey: '',
   geminiModel: 'gemini-3.5-flash-lite',
   geminiUseSearch: true,
+  geminiModelPool: [],
   claudeApiKey: '',
   claudeModel: 'claude-sonnet-4-20250514',
   openaiApiKey: '',

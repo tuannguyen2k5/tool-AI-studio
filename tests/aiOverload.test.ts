@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { callLlm, friendlyAiError, geminiModelChain, isOverloadedError } from '../server/services/aiService';
+import { classifyGeminiError, markModelLimited, parseRetryDelaySec, resetModelCooldowns } from '../server/services/geminiRotation';
 
 const HIGH_DEMAND = 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.';
 
@@ -46,4 +47,55 @@ describe('AI quá tải', () => {
     expect(urls.filter((u) => u.includes('/gemini-3.5-flash:')).length).toBe(3); // 1 lần + 2 lần thử lại
     expect(urls[urls.length - 1]).toContain('/gemini-3.5-flash-lite:');
   }, 20_000);
+});
+
+describe('Xoay vòng model Gemini khi hết hạn mức', () => {
+  const QUOTA = (msg: string) =>
+    new Response(JSON.stringify({ error: { code: 429, message: msg, status: 'RESOURCE_EXHAUSTED', details: [{ retryDelay: '40s' }] } }), {
+      status: 429,
+    });
+  const OK = (text: string) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
+
+  afterEach(() => resetModelCooldowns());
+
+  it('phân loại lỗi hạn mức phút / ngày / không có lượt free', () => {
+    expect(classifyGeminiError(429, 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5')).toBe('quota');
+    expect(classifyGeminiError(429, 'Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier')).toBe('quota_day');
+    expect(classifyGeminiError(429, 'Quota exceeded ... limit: 0, model: gemini-3.5-pro')).toBe('no_quota');
+    expect(classifyGeminiError(404, 'models/x is not found')).toBe('not_found');
+    expect(classifyGeminiError(400, 'API key not valid')).toBe('other');
+    expect(parseRetryDelaySec({ error: { details: [{ retryDelay: '37s' }] } })).toBe(37);
+  });
+
+  it('chuỗi model dùng danh sách xoay vòng; model đang nghỉ xuống cuối', () => {
+    const pool = ['gemma-4-31b-it', 'gemini-3.1-flash-lite'];
+    expect(geminiModelChain('gemini-3.8-flash', pool)).toEqual(['gemini-3.8-flash', 'gemma-4-31b-it', 'gemini-3.1-flash-lite']);
+    markModelLimited('gemini-3.8-flash', 'quota_day');
+    expect(geminiModelChain('gemini-3.8-flash', pool)).toEqual(['gemma-4-31b-it', 'gemini-3.1-flash-lite', 'gemini-3.8-flash']);
+  });
+
+  it('hết lượt → đổi ngay sang model kế tiếp (không chờ thử lại), lần sau bỏ qua model đã hết', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.includes('/gemini-3.8-flash:')) return QUOTA('Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier');
+        return OK('ok');
+      })
+    );
+    const settings = {
+      activeProvider: 'gemini' as const,
+      geminiApiKey: 'test-key',
+      geminiModel: 'gemini-3.8-flash',
+      geminiModelPool: ['gemini-3.1-flash-lite'],
+      geminiUseSearch: false,
+    };
+    expect((await callLlm('thử', settings)).text).toBe('ok');
+    expect(urls.filter((u) => u.includes('/gemini-3.8-flash:')).length).toBe(1);
+    urls.length = 0;
+    await callLlm('thử lần 2', settings);
+    expect(urls.length).toBe(1);
+    expect(urls[0]).toContain('/gemini-3.1-flash-lite:');
+  });
 });
